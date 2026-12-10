@@ -64,7 +64,7 @@ pub fn installer_path() -> PathBuf {
 
 pub fn dashboard_fname() -> &'static str {
     if cfg!(windows) {
-        "ALVR Dashboard.exe"
+        "Maddox Link.exe"
     } else {
         "alvr_dashboard"
     }

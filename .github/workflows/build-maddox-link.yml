@@ -1,0 +1,72 @@
+name: Build Maddox Link
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    name: PC app (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - uses: crazy-max/ghaction-chocolatey@v4
+        with:
+          args: install zip unzip pkgconfiglite
+
+      - name: Build Maddox Link for Windows
+        env:
+          RUST_BACKTRACE: 1
+        run: cargo xtask package-streamer --gpl --ci
+
+      - name: Name the folder
+        shell: pwsh
+        run: Rename-Item build/alvr_streamer_windows MaddoxLink
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MaddoxLink-Windows
+          path: build/MaddoxLink/
+
+  pico:
+    name: Headset app (Pico 4 APK)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platforms;android-32"
+
+      - uses: nttld/setup-ndk@v1
+        id: setup-ndk
+        with:
+          ndk-version: r26b
+
+      - name: Build Maddox Link for Pico 4
+        env:
+          RUST_BACKTRACE: 1
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+        run: cargo xtask package-client --ci
+
+      - name: Name the APK
+        run: cp build/alvr_client_android/alvr_client_android.apk build/MaddoxLink.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MaddoxLink-Pico-APK
+          path: build/MaddoxLink.apk

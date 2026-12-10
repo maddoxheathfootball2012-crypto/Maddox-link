@@ -52,6 +52,7 @@ impl LogsTab {
                     EventType::StatisticsSummary(_)
                         | EventType::GraphStatistics(_)
                         | EventType::Tracking(_)
+                        | EventType::GroundStatus(_)
                 ))
             .then_some(log_colors::EVENT_LIGHT)
         } else {

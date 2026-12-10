@@ -1,102 +1,52 @@
-<p align="center"> <img width="500" src="resources/ALVR-Grey.svg"/> </p>
+# Maddox Link
 
-# ALVR - Air Light VR
+PC VR streaming for the **Pico 4**, with a **Ground** tab: predictions, world scale, arm length, a velocity boundary mover and space drag.
 
-[![badge-discord][]][link-discord] [![badge-matrix][]][link-matrix] [![badge-opencollective][]][link-opencollective]
+Maddox Link is its own version of [ALVR](https://github.com/alvr-org/ALVR): the same streaming engine, renamed, with Ground built into the streamer. There are two parts:
 
-Stream VR games from your PC to your headset over Wi-Fi.  
-This is a fork of [ALVR](https://github.com/polygraphene/ALVR).
+| Part | What it is |
+|---|---|
+| **Maddox Link (PC)** | `Maddox Link.exe` plus the SteamVR driver. It streams SteamVR to the headset and has the Ground tab. |
+| **Maddox Link (Pico 4)** | `MaddoxLink.apk`. It shows up as *Maddox Link* in the headset's app library. |
 
-### Direct download (latest version):
-### [Windows Launcher](https://github.com/alvr-org/ALVR/releases/latest/download/alvr_launcher_windows.zip) | [Linux Launcher](https://github.com/alvr-org/ALVR/releases/latest/download/alvr_launcher_linux.tar.gz)
+Both parts must come from the same build.
 
-## Compatibility
+## Get the builds
+1. Open this repo's **Actions** tab and the latest **Build Maddox Link** run.
+2. When both jobs are green (around 40 minutes), download **MaddoxLink-Windows** and **MaddoxLink-Pico-APK** at the bottom of the run.
 
-|          VR Headset          |                                        Support                                         |
-| :--------------------------: | :------------------------------------------------------------------------------------: |
-|       Apple Vision Pro       |    :heavy_check_mark: ([store link](https://apps.apple.com/app/alvr/id6479728026))     |
-|      Quest 1/2/3/3S/Pro      | :heavy_check_mark: ([store link](https://www.meta.com/experiences/7674846229245715) *) |
-|     Pico Neo 3/4/4 Ultra     |                                   :heavy_check_mark:                                   |
-|    Play For Dream YVR 1/2/MR |                                   :heavy_check_mark:                                   |
-| Vive Focus 3/Vision/XR Elite |                                   :heavy_check_mark:                                   |
-|     PhoneVR (smartphone)     |     :heavy_check_mark: ** ([repo](https://github.com/PhoneVR-Developers/PhoneVR))      |
-|        Android/Monado        |                                   :warning: **                                         |
-|           Lynx R1            |                                   :warning: ***                                        |
-|          Oculus Go           |                 :x: ([old repo](https://github.com/polygraphene/ALVR))                 |
+## Set up the PC
+1. Install **SteamVR** from Steam.
+2. Unzip **MaddoxLink-Windows** into a folder with a plain path, for example `C:\MaddoxLink`.
+3. Run **Maddox Link.exe**. The setup wizard opens the first time: let it add the firewall rules and register the driver with SteamVR.
 
-\* ALVR for Quest 1 is not available through the Meta store.  
-\** Works on some smartphones, but has not been extensively tested.
-\*** Temporarily removed, last supported on version [20.14.1](https://github.com/alvr-org/ALVR/releases/tag/v20.14.1).
+## Set up the Pico 4
+1. On the headset: **Settings → General → About**, tap **Software Version** 7 times, then turn on **USB debugging** in the new **Developer** section.
+2. Plug the headset into the PC and accept the USB debugging prompt inside the headset.
+3. Install the app: `adb install -r MaddoxLink.apk` (or drag the APK into SideQuest).
+4. Open **Maddox Link** on the headset. The first time, click **Trust** next to the headset on the **Devices** tab on the PC.
 
-#### OS Compatibility
+Use 5 GHz Wi-Fi or Wi-Fi 6, with the PC on a cable to the router if you can.
 
-|     PC OS      |                                    Support                                    |
-| :------------: | :---------------------------------------------------------------------------: |
-| Windows 10/11  | :heavy_check_mark: ([store link](https://store.steampowered.com/app/3312710)) |
-| Windows XP/7/8 |                                      :x:                                      |
-|     Linux      |                             :heavy_check_mark:****                            |
-|     macOS      |                                      :x:                                      |
+## The Ground tab
+| Control | What it does |
+|---|---|
+| **Predictions** (0–150 ms) | Pushes your controllers ahead along their swing. |
+| **World scale** (0.5–2×) | Above 1× the world looks bigger and you feel smaller. Below 1× you feel bigger. |
+| **Arm length** (0.5–2×) | Moves your hands further from (or closer to) your head. |
+| **Velocity boundary mover** | When a controller goes faster than the **threshold**, your headset jumps **distance** metres, like a quick teleport. **Cooldown** limits how often. Pick the hand (Either / Left / Right / Both at once) and the direction (**Headset forward**, **Push-off** or **Swing direction**). |
+| **Space drag** | Hold the chosen button and pull the world like you're grabbing it. |
+| **Reset position** | Puts you back where the boundary mover and space drag started. |
 
-#### GPU Compatibility
+Everything applies instantly while you play, and the live panel shows each hand's speed against the threshold and a top-down map of how far you've been moved.
 
-|  Vendor  |                       Minimum Required                       |
-| :------: | :----------------------------------------------------------: |
-|  NVIDIA  |  GTX 10 series or newer                                      |
-|   AMD    |  Radeon HD 7000 Series or newer                              |
-|  Intel   |  Tiger Lake Intel Xe Graphics Gen12 Xe-LP iGPU, Arc or newer |
+Your Pico's own boundary still protects you. SteamVR's chaperone won't line up with your room after you've been moved, so use **Reset position** to snap back. Ground changes how you move in every game, so games with anti-cheat may see it as cheating: private lobbies are the safe place to use it.
 
-> [!WARNING]
-> On laptops with both an integrated GPU (Intel or AMD iGPU) and a dedicated GPU (NVIDIA GTX/RTX, AMD HD/R5/R7), make sure to assign the dedicated GPU (or "high performance graphics adapter") to ALVR and SteamVR for the best performance and compatibility.  
-> (NVIDIA: Nvidia Control Panel → 3D Settings → Application Settings; AMD: similar method)
+## What changed from ALVR
+- `alvr/server_core/src/tracking/ground.rs`: the Ground logic. It runs on every tracking packet, after recentering and before poses go to SteamVR.
+- `alvr/dashboard/src/dashboard/components/ground.rs`: the Ground tab.
+- `alvr/session/src/settings.rs`: the `ground` settings, all real-time.
+- Name, icons and app ID (`com.maddox.link`), so it installs next to ALVR instead of replacing it.
+- `.github/workflows/build-maddox-link.yml`: builds the PC zip and the Pico APK.
 
-
-\**** Please check the wiki for detailed compatibility information.
-
-### Requirements
-
--   A supported standalone VR headset (see compatibility table above).
--   SteamVR.
--   A gaming PC or Laptop:
-    -   See the [OS compatibility table](#os-compatibility) above.
-    -   NVIDIA GPU with NVENC support, an AMD GPU with AMF VCE support, or an Intel GPU with VPL support, with the latest drivers. See the [specific models](#gpu-compatibility) above.
-
--   Network:
-    -   802.11ac 5 GHz Wi-Fi for the headset, and wired Ethernet for the PC is recommended.
-    -   The PC and the headset must be connected to the same router (or use a routed connection as described [here](https://github.com/alvr-org/ALVR/wiki/ALVR-v14-and-Above)).
-
-## Installation
-
-Follow the [installation guide](https://github.com/alvr-org/ALVR/wiki/Installation-guide).
-
-## Troubleshooting
-
--   See the [Troubleshooting](https://github.com/alvr-org/ALVR/wiki/Troubleshooting) page, and [Linux Troubleshooting](https://github.com/alvr-org/ALVR/wiki/Linux-Troubleshooting) if applicable.
--   Configuration recommendations and additional information can be found [here](https://github.com/alvr-org/ALVR/wiki/Information-and-Recommendations).
-
-## Uninstallation
-
-Open `ALVR Dashboard.exe`, go to the `Installation` tab, then press `Remove firewall rules`.  
-Close the ALVR window and delete the ALVR folder.
-
-## Build from Source
-
-Follow the [build guide](https://github.com/alvr-org/ALVR/wiki/Building-From-Source).
-
-## License
-
-ALVR is licensed under the [MIT License](LICENSE).
-
-## Privacy Policy
-
-ALVR apps do not directly collect any personal data.
-
-## Donate
-
-If you would like to support this project, you can donate through our [Open Source Collective account](https://opencollective.com/alvr).
-
-[badge-discord]: https://img.shields.io/discord/720612397580025886?style=for-the-badge&logo=discord&color=5865F2 "Join us on Discord"
-[link-discord]: https://discord.gg/ALVR
-[badge-matrix]: https://img.shields.io/static/v1?label=chat&message=%23alvr&style=for-the-badge&logo=matrix&color=blueviolet "Join us on Matrix"
-[link-matrix]: https://matrix.to/#/#alvr:ckie.dev?via=ckie.dev
-[badge-opencollective]: https://img.shields.io/opencollective/all/alvr?style=for-the-badge&logo=opencollective&color=79a3e6 "Donate"
-[link-opencollective]: https://opencollective.com/alvr
+ALVR's own readme is in [README-ALVR.md](README-ALVR.md). Maddox Link keeps ALVR's MIT licence ([LICENSE](LICENSE)).

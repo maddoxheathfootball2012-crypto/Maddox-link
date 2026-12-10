@@ -1,9 +1,11 @@
 mod body;
 mod face;
+mod ground;
 mod vmc;
 
 pub use body::*;
 pub use face::*;
+pub use ground::*;
 pub use vmc::*;
 
 use crate::{
@@ -17,10 +19,10 @@ use alvr_common::{
     glam::{Quat, Vec3},
     inputs as inp,
 };
-use alvr_events::{EventType, TrackingEvent};
-use alvr_packets::TrackingData;
+use alvr_events::{EventType, GroundStatus, TrackingEvent};
+use alvr_packets::{ButtonEntry, TrackingData};
 use alvr_session::{
-    BodyTrackingConfig, HeadsetConfig, RecenteringMode, Settings, VMCConfig,
+    BodyTrackingConfig, GroundConfig, HeadsetConfig, RecenteringMode, Settings, VMCConfig,
     settings_schema::Switch,
 };
 use alvr_sockets::StreamReceiver;
@@ -55,6 +57,7 @@ pub struct TrackingManager {
     hand_skeletons_history: [VecDeque<(Duration, [Pose; 26])>; 2],
     combined_eye_gaze_history: VecDeque<(Duration, Option<Quat>)>,
     max_history_size: usize,
+    ground: GroundState,
 }
 
 impl TrackingManager {
@@ -66,7 +69,18 @@ impl TrackingManager {
             hand_skeletons_history: [VecDeque::new(), VecDeque::new()],
             combined_eye_gaze_history: VecDeque::new(),
             max_history_size,
+            ground: GroundState::new(),
         }
+    }
+
+    // Maddox Link: controller buttons used by Ground's space drag
+    pub fn report_ground_buttons(&mut self, entries: &[ButtonEntry]) {
+        self.ground.report_buttons(entries);
+    }
+
+    // Maddox Link: live numbers for the dashboard's Ground tab (rate limited)
+    pub fn ground_status(&mut self) -> Option<GroundStatus> {
+        self.ground.status()
     }
 
     pub fn recenter(&mut self, recentering_mode: &RecenteringMode) {
@@ -116,6 +130,7 @@ impl TrackingManager {
     pub fn report_device_motions(
         &mut self,
         headset_config: &HeadsetConfig,
+        ground_config: &GroundConfig,
         timestamp: Duration,
         device_motions: &[(u64, DeviceMotion)],
     ) {
@@ -152,12 +167,20 @@ impl TrackingManager {
             );
         }
 
+        // Recentered devices get Ground, the rest are stored as they arrive
+        let mut ground_motions = Vec::with_capacity(device_motions.len());
+        let mut other_motions = Vec::new();
         for &(device_id, mut motion) in device_motions {
             if device_id == *inp::HEAD_ID {
                 self.last_head_pose = motion.pose;
             }
 
-            if let Some(config) = device_motion_configs.get(&device_id) {
+            let Some(config) = device_motion_configs.get(&device_id) else {
+                other_motions.push((device_id, motion));
+                continue;
+            };
+
+            {
                 motion = self.recenter_motion(motion);
 
                 motion.pose = motion.pose * config.pose_offset;
@@ -176,6 +199,14 @@ impl TrackingManager {
                     cutoff(motion.angular_velocity, config.angular_velocity_cutoff);
             }
 
+            ground_motions.push((device_id, motion));
+        }
+
+        // Maddox Link: Ground (predictions, world scale, arm length, boundary mover, space drag)
+        self.ground
+            .apply(ground_config, timestamp, &mut ground_motions);
+
+        for (device_id, motion) in ground_motions.into_iter().chain(other_motions) {
             if let Some(motions) = self.device_motions_history.get_mut(&device_id) {
                 motions.push_front((timestamp, motion));
 
@@ -271,8 +302,11 @@ impl TrackingManager {
             .and_then(|(_, gaze)| *gaze)
     }
 
-    pub fn unrecenter_view_params(&self, view_params: &mut [ViewParams; 2]) {
+    pub fn unrecenter_view_params(&self, timestamp: Duration, view_params: &mut [ViewParams; 2]) {
+        // Undo Ground's headset move so the headset gets back a pose in its own space
+        let ground_delta = self.ground.head_delta(timestamp);
         for params in view_params {
+            params.pose.position -= ground_delta;
             params.pose = self.inverse_recentering_origin.inverse() * params.pose;
         }
     }
@@ -382,9 +416,14 @@ pub fn tracking_loop(
 
             tracking_manager_lock.report_device_motions(
                 headset_config,
+                &session_manager_lock.settings().ground,
                 timestamp,
                 &tracking.device_motions,
             );
+
+            if let Some(status) = tracking_manager_lock.ground_status() {
+                alvr_events::send_event(EventType::GroundStatus(status));
+            }
 
             if let Some(skeleton) = tracking.hand_skeletons[0] {
                 tracking_manager_lock.report_hand_skeleton(HandType::Left, timestamp, skeleton);

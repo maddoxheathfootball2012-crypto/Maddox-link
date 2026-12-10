@@ -3,8 +3,13 @@ use alvr_gui_common::theme;
 use eframe::egui::{Frame, RichText, ScrollArea, Ui};
 
 pub fn about_tab_ui(ui: &mut Ui) {
-    ui.label(RichText::new(format!("ALVR streamer v{}", *ALVR_VERSION)).size(30.0));
+    ui.label(RichText::new("Maddox Link").size(30.0));
+    ui.label(format!(
+        "PC VR streaming for Pico 4 with the Ground tab. Built on ALVR v{} (MIT licence).",
+        *ALVR_VERSION
+    ));
     ui.add_space(10.0);
+    ui.label("ALVR, which Maddox Link is built on:");
     ui.hyperlink_to("Visit us on GitHub", "https://github.com/alvr-org/ALVR");
     ui.hyperlink_to("Join us on Discord", "https://discord.gg/ALVR");
     ui.hyperlink_to(

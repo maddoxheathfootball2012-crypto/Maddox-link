@@ -85,10 +85,10 @@ fn main() {
     }
 
     eframe::run_native(
-        &format!("ALVR Dashboard (streamer v{})", *ALVR_VERSION),
+        &format!("Maddox Link (based on ALVR v{})", *ALVR_VERSION),
         NativeOptions {
             viewport: ViewportBuilder::default()
-                .with_app_id("alvr.dashboard")
+                .with_app_id("maddox.link")
                 .with_inner_size((900.0, 600.0))
                 .with_icon(IconData {
                     rgba: image.rgba_data().to_owned(),

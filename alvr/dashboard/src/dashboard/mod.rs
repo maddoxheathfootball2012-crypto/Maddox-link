@@ -1,7 +1,7 @@
 mod components;
 
 use self::components::{
-    DevicesTab, LogsTab, NotificationBar, SettingsTab, SetupWizard, SetupWizardRequest,
+    DevicesTab, GroundTab, LogsTab, NotificationBar, SettingsTab, SetupWizard, SetupWizardRequest,
 };
 use crate::{
     DataSources,
@@ -47,6 +47,7 @@ pub enum ServerRequest {
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Tab {
     Devices,
+    Ground,
     Statistics,
     Settings,
     #[cfg(not(target_arch = "wasm32"))]
@@ -64,6 +65,7 @@ pub struct Dashboard {
     selected_tab: Tab,
     tab_labels: BTreeMap<Tab, &'static str>,
     connections_tab: DevicesTab,
+    ground_tab: GroundTab,
     statistics_tab: StatisticsTab,
     settings_tab: SettingsTab,
     #[cfg(not(target_arch = "wasm32"))]
@@ -90,6 +92,7 @@ impl Dashboard {
             selected_tab: Tab::Devices,
             tab_labels: [
                 (Tab::Devices, "🔌  Devices"),
+                (Tab::Ground, "🌍  Ground"),
                 (Tab::Statistics, "📈  Statistics"),
                 (Tab::Settings, "🔧  Settings"),
                 #[cfg(not(target_arch = "wasm32"))]
@@ -101,6 +104,7 @@ impl Dashboard {
             .into_iter()
             .collect(),
             connections_tab: DevicesTab::new(),
+            ground_tab: GroundTab::new(),
             statistics_tab: StatisticsTab::new(),
             settings_tab: SettingsTab::new(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -165,6 +169,7 @@ impl eframe::App for Dashboard {
                     let settings = session.to_settings();
 
                     self.connections_tab.update_client_list(&session);
+                    self.ground_tab.update_settings(&settings);
                     self.settings_tab.update_session(&session.session_settings);
                     self.logs_tab.update_settings(&settings);
                     self.notification_bar.update_settings(&settings);
@@ -184,6 +189,7 @@ impl eframe::App for Dashboard {
                 EventType::Adb(adb_event) => self
                     .connections_tab
                     .update_adb_download_progress(adb_event.download_progress),
+                EventType::GroundStatus(status) => self.ground_tab.update_status(status),
                 EventType::NewVersionFound { version, message } => {
                     self.new_version_popup = Some(NewVersionPopup::new(version, message));
                 }
@@ -245,7 +251,7 @@ impl eframe::App for Dashboard {
                 .show(ui, |ui| {
                     ui.with_layout(Layout::top_down_justified(Align::Center), |ui| {
                         ui.add_space(13.0);
-                        ui.heading(RichText::new("ALVR").size(25.0).strong());
+                        ui.heading(RichText::new("Maddox Link").size(22.0).strong());
                         egui::warn_if_debug_build(ui);
                     });
 
@@ -299,6 +305,9 @@ impl eframe::App for Dashboard {
                         match self.selected_tab {
                             Tab::Devices => {
                                 requests.extend(self.connections_tab.ui(ui, connected_to_server));
+                            }
+                            Tab::Ground => {
+                                requests.extend(self.ground_tab.ui(ui, connected_to_server));
                             }
                             Tab::Statistics => {
                                 if let Some(request) = self.statistics_tab.ui(ui) {

@@ -1631,11 +1631,143 @@ It does not update in real time.")
     pub new_version_popup: Switch<NewVersionPopupConfig>,
 }
 
+// ---------------------------------------------------------------------------------------
+// Maddox Link: Ground
+// ---------------------------------------------------------------------------------------
+
+#[derive(SettingsSchema, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[schema(gui = "button_group")]
+pub enum GroundHand {
+    Either,
+    Left,
+    Right,
+    #[schema(strings(display_name = "Both at once"))]
+    Both,
+}
+
+#[derive(SettingsSchema, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[schema(gui = "button_group")]
+pub enum GroundDirection {
+    #[schema(strings(display_name = "Headset forward"))]
+    HeadsetForward,
+    #[schema(strings(display_name = "Push-off"))]
+    PushOff,
+    #[schema(strings(display_name = "Swing direction"))]
+    SwingDirection,
+}
+
+#[derive(SettingsSchema, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[schema(gui = "button_group")]
+pub enum GroundButton {
+    Grip,
+    Trigger,
+    #[schema(strings(display_name = "A / X"))]
+    PrimaryButton,
+    #[schema(strings(display_name = "B / Y"))]
+    SecondaryButton,
+    #[schema(strings(display_name = "Stick click"))]
+    StickClick,
+}
+
+// Every field is real-time: the streamer reads them for every tracking packet.
+#[derive(SettingsSchema, Serialize, Deserialize, Clone, Debug)]
+pub struct GroundConfig {
+    #[schema(flag = "real-time")]
+    #[schema(strings(help = "Master switch for everything on the Ground tab."))]
+    pub enabled: bool,
+
+    #[schema(flag = "real-time")]
+    #[schema(strings(
+        help = "Pushes the controllers ahead along their swing by this much of their motion."
+    ))]
+    #[schema(gui(slider(min = 0.0, max = 150.0, step = 1.0)), suffix = "ms")]
+    pub prediction_ms: f32,
+
+    #[schema(flag = "real-time")]
+    #[schema(strings(
+        help = "Above 1 the world looks bigger and you feel smaller. Below 1 you feel bigger."
+    ))]
+    #[schema(gui(slider(min = 0.5, max = 2.0, step = 0.01)), suffix = "x")]
+    pub world_scale: f32,
+
+    #[schema(flag = "real-time")]
+    #[schema(strings(help = "Moves your hands further from (or closer to) your head."))]
+    #[schema(gui(slider(min = 0.5, max = 2.0, step = 0.01)), suffix = "x")]
+    pub arm_length: f32,
+
+    #[schema(flag = "real-time")]
+    pub boundary_mover_enabled: bool,
+
+    #[schema(flag = "real-time")]
+    #[schema(gui(slider(min = 1.0, max = 15.0, step = 0.1)), suffix = "m/s")]
+    pub boundary_threshold: f32,
+
+    #[schema(flag = "real-time")]
+    #[schema(gui(slider(min = 0.05, max = 2.0, step = 0.01)), suffix = "m")]
+    pub boundary_distance: f32,
+
+    #[schema(flag = "real-time")]
+    #[schema(gui(slider(min = 50.0, max = 1500.0, step = 10.0)), suffix = "ms")]
+    pub boundary_cooldown_ms: f32,
+
+    #[schema(flag = "real-time")]
+    pub boundary_hand: GroundHand,
+
+    #[schema(flag = "real-time")]
+    pub boundary_direction: GroundDirection,
+
+    #[schema(flag = "real-time")]
+    pub space_drag_enabled: bool,
+
+    #[schema(flag = "real-time")]
+    pub space_drag_hand: GroundHand,
+
+    #[schema(flag = "real-time")]
+    pub space_drag_button: GroundButton,
+
+    #[schema(flag = "real-time")]
+    #[schema(gui(slider(min = 0.5, max = 3.0, step = 0.05)), suffix = "x")]
+    pub space_drag_strength: f32,
+
+    #[schema(flag = "real-time")]
+    pub space_drag_vertical: bool,
+
+    // Bumped by the dashboard's "Reset position" button.
+    #[schema(flag = "real-time")]
+    #[schema(flag = "hidden")]
+    pub reset_counter: u32,
+}
+
+// Keep in sync with the `ground` entry in session_settings_default().
+impl Default for GroundConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            prediction_ms: 0.0,
+            world_scale: 1.0,
+            arm_length: 1.0,
+            boundary_mover_enabled: false,
+            boundary_threshold: 4.0,
+            boundary_distance: 0.3,
+            boundary_cooldown_ms: 250.0,
+            boundary_hand: GroundHand::Either,
+            boundary_direction: GroundDirection::HeadsetForward,
+            space_drag_enabled: false,
+            space_drag_hand: GroundHand::Right,
+            space_drag_button: GroundButton::Grip,
+            space_drag_strength: 1.0,
+            space_drag_vertical: true,
+            reset_counter: 0,
+        }
+    }
+}
+
 #[derive(SettingsSchema, Serialize, Deserialize, Clone)]
 pub struct Settings {
     pub video: VideoConfig,
     pub audio: AudioConfig,
     pub headset: HeadsetConfig,
+    pub ground: GroundConfig,
     pub connection: ConnectionConfig,
     pub extra: ExtraConfig,
 }
@@ -2183,6 +2315,32 @@ pub fn session_settings_default() -> SettingsDefault {
             },
             max_prediction_ms: 100,
         },
+        ground: GroundConfigDefault {
+            enabled: true,
+            prediction_ms: 0.0,
+            world_scale: 1.0,
+            arm_length: 1.0,
+            boundary_mover_enabled: false,
+            boundary_threshold: 4.0,
+            boundary_distance: 0.3,
+            boundary_cooldown_ms: 250.0,
+            boundary_hand: GroundHandDefault {
+                variant: GroundHandDefaultVariant::Either,
+            },
+            boundary_direction: GroundDirectionDefault {
+                variant: GroundDirectionDefaultVariant::HeadsetForward,
+            },
+            space_drag_enabled: false,
+            space_drag_hand: GroundHandDefault {
+                variant: GroundHandDefaultVariant::Right,
+            },
+            space_drag_button: GroundButtonDefault {
+                variant: GroundButtonDefaultVariant::Grip,
+            },
+            space_drag_strength: 1.0,
+            space_drag_vertical: true,
+            reset_counter: 0,
+        },
         connection: ConnectionConfigDefault {
             preferred_stream_transports: PreferredStreamTransportsConfigDefault {
                 gui_collapsed: true,
@@ -2311,7 +2469,7 @@ pub fn session_settings_default() -> SettingsDefault {
                 linux_async_reprojection: false,
             },
             velocities_multiplier: 1.0,
-            open_setup_wizard: alvr_common::is_stable() || alvr_common::is_nightly(),
+            open_setup_wizard: true,
             new_version_popup: SwitchDefault {
                 enabled: alvr_common::is_stable(),
                 content: NewVersionPopupConfigDefault {

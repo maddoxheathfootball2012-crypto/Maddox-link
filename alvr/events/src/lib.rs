@@ -76,6 +76,16 @@ pub struct AdbEvent {
     pub download_progress: f32,
 }
 
+// Maddox Link: live numbers for the dashboard's Ground tab (sent ~10 times a second while streaming)
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct GroundStatus {
+    pub left_speed: f32,
+    pub right_speed: f32,
+    pub offset: [f32; 3],
+    pub boundary_moves: u32,
+    pub dragging: bool,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(tag = "id", content = "data")]
 pub enum EventType {
@@ -91,6 +101,7 @@ pub enum EventType {
     ServerRequestsSelfRestart,
     Adb(AdbEvent),
     NewVersionFound { version: String, message: String },
+    GroundStatus(GroundStatus),
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -119,6 +130,7 @@ impl Event {
             EventType::ServerRequestsSelfRestart => "RESTART".to_string(),
             EventType::Adb(_) => "ADB".to_string(),
             EventType::NewVersionFound { .. } => "NEW VER".to_string(),
+            EventType::GroundStatus(_) => "GROUND".to_string(),
         }
     }
 
@@ -135,6 +147,7 @@ impl Event {
             EventType::ServerRequestsSelfRestart => "Request for server restart".into(),
             EventType::Adb(adb) => serde_json::to_string(adb).unwrap(),
             EventType::NewVersionFound { version, .. } => version.clone(),
+            EventType::GroundStatus(status) => serde_json::to_string(status).unwrap(),
         }
     }
 }

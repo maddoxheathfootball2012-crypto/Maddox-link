@@ -53,6 +53,8 @@ impl SettingsTab {
 
         let top_level_entries = entries
             .into_iter()
+            // Maddox Link: Ground has its own tab
+            .filter(|entry| entry.name != "ground")
             .map(|entry| {
                 let id = entry.name;
                 let display = super::get_display_name(&id, &entry.strings);

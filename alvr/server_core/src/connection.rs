@@ -930,7 +930,7 @@ fn connection_pipeline(
 
                 ctx.tracking_manager
                     .read()
-                    .unrecenter_view_params(&mut header.global_view_params);
+                    .unrecenter_view_params(header.timestamp, &mut header.global_view_params);
 
                 // todo: use get_buffer and make encoder write to socket buffers directly to avoid copy
                 video_sender
@@ -1328,6 +1328,9 @@ fn connection_pipeline(
                         }
                     }
                     ClientControlPacket::Buttons(entries) => {
+                        // Maddox Link: Ground's space drag watches the controller buttons
+                        ctx.tracking_manager.write().report_ground_buttons(&entries);
+
                         {
                             let session_manager_lock = SESSION_MANAGER.read();
                             if session_manager_lock
