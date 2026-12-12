@@ -1,7 +1,8 @@
 use alvr_common::SlidingWindowAverage;
 use alvr_events::BitrateDirectives;
 use alvr_session::{
-    BitrateAdaptiveFramerateConfig, BitrateConfig, BitrateMode, settings_schema::Switch,
+    BitrateAdaptiveFramerateConfig, BitrateConfig, BitrateFastDropConfig, BitrateMode,
+    settings_schema::Switch,
 };
 use std::{
     collections::VecDeque,
@@ -10,6 +11,107 @@ use std::{
 };
 
 const UPDATE_INTERVAL: Duration = Duration::from_secs(1);
+
+// Maddox Link: Wi-Fi dip protection
+const DIP_WINDOW_FRAMES: usize = 4;
+const DIP_MIN_EXTRA_LATENCY: Duration = Duration::from_millis(4);
+const DIP_DROP_COOLDOWN: Duration = Duration::from_millis(200);
+const DIP_HOLD_AFTER_DROP: Duration = Duration::from_millis(500);
+const DIP_RECOVERY_INTERVAL: Duration = Duration::from_millis(250);
+const DIP_MIN_MULTIPLIER: f32 = 0.2;
+const DIP_WARMUP_FRAMES: usize = 60; // the stream's first (big) frames aren't a Wi-Fi dip
+
+fn finite_or(value: f32, fallback: f32) -> f32 {
+    if value.is_finite() { value } else { fallback }
+}
+
+// Watches the last few frames' network latency. When it jumps well above the usual level the
+// Wi-Fi is struggling, so the bitrate is cut straight away; it then climbs back gradually.
+pub struct DipGuard {
+    recent_latency: SlidingWindowAverage<Duration>,
+    multiplier: f32,
+    last_drop: Option<Instant>,
+    last_recovery: Instant,
+    frames_seen: usize,
+}
+
+impl DipGuard {
+    pub fn new(now: Instant) -> Self {
+        Self {
+            recent_latency: SlidingWindowAverage::new(Duration::ZERO, DIP_WINDOW_FRAMES),
+            multiplier: 1.0,
+            last_drop: None,
+            last_recovery: now,
+            frames_seen: 0,
+        }
+    }
+
+    pub fn multiplier(&self) -> f32 {
+        self.multiplier
+    }
+
+    pub fn recovering(&self) -> bool {
+        self.multiplier < 1.0
+    }
+
+    pub fn reset(&mut self) {
+        self.multiplier = 1.0;
+        self.last_drop = None;
+    }
+
+    // Returns true when the bitrate was just cut
+    pub fn report_latency(
+        &mut self,
+        config: &BitrateFastDropConfig,
+        latency: Duration,
+        usual_latency: Duration,
+        now: Instant,
+    ) -> bool {
+        if self.frames_seen < DIP_WARMUP_FRAMES {
+            self.frames_seen += 1;
+            if self.frames_seen == DIP_WARMUP_FRAMES {
+                // Start watching from a clean slate, not from the big start-up frames
+                self.recent_latency = SlidingWindowAverage::new(usual_latency, DIP_WINDOW_FRAMES);
+            }
+            return false;
+        }
+        self.recent_latency.submit_sample(latency);
+
+        let spike = finite_or(config.spike_multiplier, 1.8).clamp(1.05, 10.0);
+        let threshold = Duration::max(
+            usual_latency.mul_f32(spike),
+            usual_latency + DIP_MIN_EXTRA_LATENCY,
+        );
+        let cooled_down = self
+            .last_drop
+            .is_none_or(|t| now.saturating_duration_since(t) >= DIP_DROP_COOLDOWN);
+
+        if self.recent_latency.get_average() > threshold && cooled_down {
+            self.multiplier = (self.multiplier
+                * finite_or(config.drop_multiplier, 0.7).clamp(0.1, 0.99))
+            .max(DIP_MIN_MULTIPLIER);
+            self.last_drop = Some(now);
+            // Start the short window fresh so the same slow frames don't trigger again
+            self.recent_latency = SlidingWindowAverage::new(usual_latency, DIP_WINDOW_FRAMES);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn recover(&mut self, config: &BitrateFastDropConfig, now: Instant) {
+        let elapsed = now.saturating_duration_since(self.last_recovery);
+        self.last_recovery = now;
+        if self
+            .last_drop
+            .is_some_and(|t| now.saturating_duration_since(t) < DIP_HOLD_AFTER_DROP)
+        {
+            return;
+        }
+        let rate = finite_or(config.recovery_per_second, 1.15).clamp(1.0, 4.0);
+        self.multiplier = (self.multiplier * rate.powf(elapsed.as_secs_f32())).min(1.0);
+    }
+}
 
 pub struct DynamicEncoderParams {
     pub bitrate_bps: f32,
@@ -31,6 +133,7 @@ pub struct BitrateManager {
     dynamic_decoder_max_bytes_per_frame: f32,
     previous_config: Option<BitrateConfig>,
     update_needed: bool,
+    dip_guard: DipGuard,
 }
 
 impl BitrateManager {
@@ -57,6 +160,7 @@ impl BitrateManager {
             dynamic_decoder_max_bytes_per_frame: f32::MAX,
             previous_config: None,
             update_needed: true,
+            dip_guard: DipGuard::new(Instant::now()),
         }
     }
 
@@ -100,7 +204,7 @@ impl BitrateManager {
     // latency
     pub fn report_frame_latencies(
         &mut self,
-        config: &BitrateMode,
+        bitrate_config: &BitrateConfig,
         timestamp: Duration,
         network_latency: Duration,
         decoder_latency: Duration,
@@ -108,6 +212,21 @@ impl BitrateManager {
         if network_latency.is_zero() {
             return;
         }
+
+        // Maddox Link: compare against the usual latency before this frame is averaged in
+        if let Switch::Enabled(fast_drop) = &bitrate_config.fast_drop {
+            let usual_latency = self.network_latency_average.get_average();
+            if self.dip_guard.report_latency(
+                fast_drop,
+                network_latency,
+                usual_latency,
+                Instant::now(),
+            ) {
+                self.update_needed = true;
+            }
+        }
+
+        let config = &bitrate_config.mode;
 
         while let Some(&(history_timestamp, size_bytes)) = self.packet_bytes_history.front() {
             if history_timestamp == timestamp {
@@ -159,9 +278,20 @@ impl BitrateManager {
         } else if !self.update_needed
             && (now < self.last_update_instant + UPDATE_INTERVAL
                 || matches!(config.mode, BitrateMode::ConstantMbps(_)))
+            // Maddox Link: keep stepping back up after a Wi-Fi dip
+            && !(self.dip_guard.recovering()
+                && now >= self.last_update_instant + DIP_RECOVERY_INTERVAL)
         {
             return None;
         }
+
+        let dip_multiplier = if let Switch::Enabled(fast_drop) = &config.fast_drop {
+            self.dip_guard.recover(fast_drop, now);
+            self.dip_guard.multiplier()
+        } else {
+            self.dip_guard.reset();
+            1.0
+        };
 
         self.last_update_instant = now;
         self.update_needed = false;
@@ -175,7 +305,7 @@ impl BitrateManager {
         let mut bitrate_directives = BitrateDirectives::default();
 
         let bitrate_bps = match &config.mode {
-            BitrateMode::ConstantMbps(bitrate_mbps) => *bitrate_mbps as f32 * 1e6,
+            BitrateMode::ConstantMbps(bitrate_mbps) => *bitrate_mbps as f32 * 1e6 * dip_multiplier,
             BitrateMode::Adaptive {
                 saturation_multiplier,
                 max_throughput_mbps,
@@ -219,6 +349,9 @@ impl BitrateManager {
                         throughput_bps = f32::min(throughput_bps, max_bps);
                     }
                 }
+
+                // Maddox Link: Wi-Fi dip protection (before the user's min/max limits)
+                throughput_bps *= dip_multiplier;
 
                 if let Switch::Enabled(max) = max_throughput_mbps {
                     let max_bps = *max as f32 * 1e6;

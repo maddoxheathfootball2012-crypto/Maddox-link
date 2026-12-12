@@ -1158,7 +1158,7 @@ fn connection_pipeline(
 
                     let session_manager_lock = SESSION_MANAGER.read();
                     ctx.bitrate_manager.lock().report_frame_latencies(
-                        &session_manager_lock.settings().video.bitrate.mode,
+                        &session_manager_lock.settings().video.bitrate,
                         timestamp,
                         network_latency,
                         decoder_latency,

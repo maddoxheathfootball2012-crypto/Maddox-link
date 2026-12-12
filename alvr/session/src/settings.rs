@@ -408,11 +408,41 @@ pub struct BitrateAdaptiveFramerateConfig {
     pub framerate_reset_threshold_multiplier: f32,
 }
 
+// Maddox Link: reacts to Wi-Fi dips within a few frames instead of waiting for the next
+// once-a-second bitrate update, then climbs back gradually.
+#[derive(SettingsSchema, Serialize, Deserialize, Clone, PartialEq)]
+#[schema(collapsible)]
+pub struct BitrateFastDropConfig {
+    #[schema(strings(
+        help = "Cut the bitrate when the last few frames take this many times longer than usual to reach the headset"
+    ))]
+    #[schema(flag = "real-time")]
+    #[schema(gui(slider(min = 1.2, max = 4.0, step = 0.1)), suffix = "x")]
+    pub spike_multiplier: f32,
+
+    #[schema(strings(help = "How much of the bitrate is kept after each cut"))]
+    #[schema(flag = "real-time")]
+    #[schema(gui(slider(min = 0.3, max = 0.95, step = 0.05)))]
+    pub drop_multiplier: f32,
+
+    #[schema(strings(help = "How fast the bitrate climbs back after a dip (per second)"))]
+    #[schema(flag = "real-time")]
+    #[schema(gui(slider(min = 1.02, max = 2.0, step = 0.01)), suffix = "x/s")]
+    pub recovery_per_second: f32,
+}
+
 #[derive(SettingsSchema, Serialize, Deserialize, Clone, PartialEq)]
 #[schema(collapsible)]
 pub struct BitrateConfig {
     #[schema(flag = "real-time")]
     pub mode: BitrateMode,
+
+    #[schema(strings(
+        display_name = "Wi-Fi dip protection",
+        help = "Maddox Link: when the Wi-Fi suddenly slows down, lower the bitrate within a few frames instead of stuttering, then climb back up gently."
+    ))]
+    #[schema(flag = "real-time")]
+    pub fast_drop: Switch<BitrateFastDropConfig>,
 
     #[schema(strings(
         help = "Ensure that the specified bitrate value is respected regardless of the framerate"
@@ -1865,7 +1895,7 @@ pub fn session_settings_default() -> SettingsDefault {
             transcoding_view_resolution: view_resolution.clone(),
             emulated_headset_view_resolution: view_resolution,
             preferred_fps: 72.,
-            max_buffering_frames: 2.0,
+            max_buffering_frames: 3.0, // Maddox Link: absorbs Wi-Fi jitter
             buffering_history_weight: 0.90,
             enforce_server_frame_pacing: true,
             bitrate: BitrateConfigDefault {
@@ -1874,18 +1904,19 @@ pub fn session_settings_default() -> SettingsDefault {
                     ConstantMbps: 30,
                     Adaptive: BitrateModeAdaptiveDefault {
                         gui_collapsed: true,
-                        saturation_multiplier: 0.95,
+                        // Maddox Link: leave headroom for Wi-Fi dips
+                        saturation_multiplier: 0.8,
                         max_throughput_mbps: SwitchDefault {
-                            enabled: false,
-                            content: 100,
+                            enabled: true,
+                            content: 90,
                         },
                         min_throughput_mbps: SwitchDefault {
-                            enabled: false,
-                            content: 5,
+                            enabled: true,
+                            content: 8,
                         },
                         max_network_latency_ms: SwitchDefault {
-                            enabled: false,
-                            content: 8,
+                            enabled: true,
+                            content: 10,
                         },
                         encoder_latency_limiter: SwitchDefault {
                             enabled: true,
@@ -1903,7 +1934,16 @@ pub fn session_settings_default() -> SettingsDefault {
                             },
                         },
                     },
-                    variant: BitrateModeDefaultVariant::ConstantMbps,
+                    variant: BitrateModeDefaultVariant::Adaptive, // Maddox Link
+                },
+                fast_drop: SwitchDefault {
+                    enabled: true,
+                    content: BitrateFastDropConfigDefault {
+                        gui_collapsed: true,
+                        spike_multiplier: 1.8,
+                        drop_multiplier: 0.7,
+                        recovery_per_second: 1.15,
+                    },
                 },
                 adapt_to_framerate: SwitchDefault {
                     enabled: false,
@@ -1915,7 +1955,8 @@ pub fn session_settings_default() -> SettingsDefault {
                 image_corruption_fix: false,
             },
             preferred_codec: CodecTypeDefault {
-                variant: CodecTypeDefaultVariant::H264,
+                // Maddox Link: HEVC looks better than H264 at the low bitrates bad Wi-Fi allows
+                variant: CodecTypeDefaultVariant::Hevc,
             },
             encoder_config: EncoderConfigDefault {
                 gui_collapsed: true,
@@ -2342,16 +2383,18 @@ pub fn session_settings_default() -> SettingsDefault {
             reset_counter: 0,
         },
         connection: ConnectionConfigDefault {
+            // Maddox Link: video and audio on TCP (ALVR's pick for stutter on unstable Wi-Fi),
+            // tracking and haptics stay on UDP so a late packet never holds up a fresh pose.
             preferred_stream_transports: PreferredStreamTransportsConfigDefault {
                 gui_collapsed: true,
                 video: SocketTransportDefault {
-                    variant: SocketTransportDefaultVariant::Udp,
+                    variant: SocketTransportDefaultVariant::Tcp,
                 },
                 game_audio: SocketTransportDefault {
-                    variant: SocketTransportDefaultVariant::Udp,
+                    variant: SocketTransportDefaultVariant::Tcp,
                 },
                 microphone: SocketTransportDefault {
-                    variant: SocketTransportDefaultVariant::Udp,
+                    variant: SocketTransportDefaultVariant::Tcp,
                 },
                 tracking: SocketTransportDefault {
                     variant: SocketTransportDefaultVariant::Udp,
@@ -2383,8 +2426,9 @@ pub fn session_settings_default() -> SettingsDefault {
             },
             web_server_port: 8082,
             osc_local_port: 9942,
+            // Maddox Link: ask Wi-Fi routers (WMM) to put the stream first
             dscp: OptionalDefault {
-                set: false,
+                set: true,
                 content: DscpTosDefault {
                     ClassSelector: 7,
                     AssuredForwarding: DscpTosAssuredForwardingDefault {
@@ -2398,8 +2442,10 @@ pub fn session_settings_default() -> SettingsDefault {
             },
             server_buffer_config: socket_buffer_config.clone(),
             client_buffer_config: socket_buffer_config,
-            max_queued_server_video_frames: 1024,
-            avoid_video_glitching: false,
+            // Maddox Link: never let more than ~80 ms of video pile up on the PC; skip to a
+            // fresh frame instead of showing smeared ones
+            max_queued_server_video_frames: 6,
+            avoid_video_glitching: true,
             minimum_idr_interval_ms: 100,
             enable_on_connect_script: false,
             enable_on_disconnect_script: false,

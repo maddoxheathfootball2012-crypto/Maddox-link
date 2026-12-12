@@ -28,6 +28,28 @@ Both parts must come from the same build.
 
 Use 5 GHz Wi-Fi or Wi-Fi 6, with the PC on a cable to the router if you can.
 
+## Smooth on bad Wi-Fi
+Maddox Link starts tuned for a weak connection. When the Wi-Fi struggles it lowers sharpness rather than stuttering:
+
+- **Wi-Fi dip protection:** when frames suddenly take longer to arrive, the bitrate is cut within a few frames (ALVR waits up to a second), then climbs back gently over a few seconds.
+- **Adaptive bitrate with headroom:** it uses about 80% of what the connection can carry, between 8 and 90 Mbps, and keeps each frame's travel time under 10 ms.
+- **HEVC:** a sharper picture than H.264 at the low bitrates bad Wi-Fi allows.
+- **Video and audio over TCP, tracking over UDP:** no smeared frames from lost packets, and a late packet never delays your head or hand tracking.
+- **No lag build-up:** at most about 80 ms of video can queue on the PC. Past that it skips to a fresh frame.
+- **A slightly bigger jitter buffer on the headset** (3 frames), plus a priority tag that routers with WMM use to send the stream first.
+
+Switch profiles in **Settings → Presets → Wi-Fi**:
+
+| Profile | Use it when |
+|---|---|
+| **Bad Wi-Fi (smoothest)** | The default. |
+| **Good Wi-Fi (sharpest)** | Your router is close and fast. Everything on UDP, higher bitrate, less buffering. |
+| **USB cable** | The headset is plugged into the PC. Turn on **Wired Connection** in the Devices tab too. This is the one that really feels like a link cable. |
+
+No software can make a weak Wi-Fi signal carry as much as a cable. What helps most physically: 5 GHz or Wi-Fi 6, the router in the same room as you, the PC plugged into the router with an Ethernet cable, and nobody else streaming on the network.
+
+If Bad Wi-Fi feels laggy rather than stuttery, try Good Wi-Fi, which uses UDP. The Statistics tab shows the bitrate and latency as you play.
+
 ## The Ground tab
 | Control | What it does |
 |---|---|
@@ -45,7 +67,9 @@ Your Pico's own boundary still protects you. SteamVR's chaperone won't line up w
 ## What changed from ALVR
 - `alvr/server_core/src/tracking/ground.rs`: the Ground logic. It runs on every tracking packet, after recentering and before poses go to SteamVR.
 - `alvr/dashboard/src/dashboard/components/ground.rs`: the Ground tab.
-- `alvr/session/src/settings.rs`: the `ground` settings, all real-time.
+- `alvr/session/src/settings.rs`: the `ground` settings (all real-time), Wi-Fi dip protection, and defaults tuned for bad Wi-Fi.
+- `alvr/server_core/src/bitrate.rs`: Wi-Fi dip protection (`DipGuard`).
+- `alvr/dashboard/.../presets/builtin_schema.rs`: the Wi-Fi preset.
 - Name, icons and app ID (`com.maddox.link`), so it installs next to ALVR instead of replacing it.
 - `.github/workflows/build-maddox-link.yml`: builds the PC zip and the Pico APK.
 

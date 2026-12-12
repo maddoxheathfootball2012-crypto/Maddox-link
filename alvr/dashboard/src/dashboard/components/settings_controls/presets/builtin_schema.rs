@@ -29,6 +29,148 @@ fn bool_modifier(target_path: &str, value: bool) -> PresetModifier {
     }
 }
 
+// Maddox Link: one switch for how the stream copes with the connection.
+// "Bad Wi-Fi" matches Maddox Link's defaults, so it shows as selected on a fresh install.
+pub fn wifi_schema() -> PresetSchemaNode {
+    const ADAPTIVE: &str = "session_settings.video.bitrate.mode.Adaptive";
+    const TRANSPORTS: &str = "session_settings.connection.preferred_stream_transports";
+
+    struct Profile {
+        name: &'static str,
+        saturation: &'static str,
+        max_mbps: &'static str,
+        min_mbps: &'static str,
+        latency_limit_ms: Option<&'static str>,
+        buffering_frames: &'static str,
+        video_audio_transport: &'static str,
+        realtime_transport: &'static str,
+        max_queued_frames: &'static str,
+        skip_glitched_frames: bool,
+        wifi_priority: bool,
+    }
+
+    let profiles = [
+        Profile {
+            name: "Bad Wi-Fi (smoothest)",
+            saturation: "0.8",
+            max_mbps: "90",
+            min_mbps: "8",
+            latency_limit_ms: Some("10"),
+            buffering_frames: "3.0",
+            video_audio_transport: "Tcp",
+            realtime_transport: "Udp",
+            max_queued_frames: "6",
+            skip_glitched_frames: true,
+            wifi_priority: true,
+        },
+        Profile {
+            name: "Good Wi-Fi (sharpest)",
+            saturation: "0.95",
+            max_mbps: "200",
+            min_mbps: "20",
+            latency_limit_ms: Some("8"),
+            buffering_frames: "2.0",
+            video_audio_transport: "Udp",
+            realtime_transport: "Udp",
+            max_queued_frames: "12",
+            skip_glitched_frames: false,
+            wifi_priority: true,
+        },
+        Profile {
+            name: "USB cable",
+            saturation: "0.9",
+            max_mbps: "200",
+            min_mbps: "30",
+            latency_limit_ms: None,
+            buffering_frames: "2.0",
+            // The cable link goes through ADB port forwarding, which only carries TCP
+            video_audio_transport: "Tcp",
+            realtime_transport: "Tcp",
+            max_queued_frames: "6",
+            skip_glitched_frames: false,
+            wifi_priority: false,
+        },
+    ];
+
+    let options = profiles
+        .iter()
+        .map(|p| {
+            let mut modifiers = vec![
+                string_modifier("session_settings.video.bitrate.mode.variant", "Adaptive"),
+                num_modifier(&format!("{ADAPTIVE}.saturation_multiplier"), p.saturation),
+                bool_modifier(&format!("{ADAPTIVE}.max_throughput_mbps.enabled"), true),
+                num_modifier(
+                    &format!("{ADAPTIVE}.max_throughput_mbps.content"),
+                    p.max_mbps,
+                ),
+                bool_modifier(&format!("{ADAPTIVE}.min_throughput_mbps.enabled"), true),
+                num_modifier(
+                    &format!("{ADAPTIVE}.min_throughput_mbps.content"),
+                    p.min_mbps,
+                ),
+                bool_modifier(
+                    &format!("{ADAPTIVE}.max_network_latency_ms.enabled"),
+                    p.latency_limit_ms.is_some(),
+                ),
+                bool_modifier("session_settings.video.bitrate.fast_drop.enabled", true),
+                num_modifier(
+                    "session_settings.video.max_buffering_frames",
+                    p.buffering_frames,
+                ),
+                num_modifier(
+                    "session_settings.connection.max_queued_server_video_frames",
+                    p.max_queued_frames,
+                ),
+                bool_modifier(
+                    "session_settings.connection.avoid_video_glitching",
+                    p.skip_glitched_frames,
+                ),
+                bool_modifier("session_settings.connection.dscp.set", p.wifi_priority),
+            ];
+            if let Some(ms) = p.latency_limit_ms {
+                modifiers.push(num_modifier(
+                    &format!("{ADAPTIVE}.max_network_latency_ms.content"),
+                    ms,
+                ));
+            }
+            for stream in ["video", "game_audio", "microphone"] {
+                modifiers.push(string_modifier(
+                    &format!("{TRANSPORTS}.{stream}.variant"),
+                    p.video_audio_transport,
+                ));
+            }
+            for stream in ["tracking", "haptics", "statistics"] {
+                modifiers.push(string_modifier(
+                    &format!("{TRANSPORTS}.{stream}.variant"),
+                    p.realtime_transport,
+                ));
+            }
+
+            HigherOrderChoiceOption {
+                display_name: p.name.into(),
+                modifiers,
+                content: None,
+            }
+        })
+        .collect();
+
+    PresetSchemaNode::HigherOrderChoice(HigherOrderChoiceSchema {
+        name: "Wi-Fi".into(),
+        strings: [(
+            "help".into(),
+            "Bad Wi-Fi keeps the stream smooth by lowering sharpness when the connection struggles. \
+USB cable needs the headset plugged in with USB debugging on, and Wired Connection turned on in the Devices tab."
+                .into(),
+        )]
+        .into_iter()
+        .collect(),
+        flags: ["steamvr-restart".into()].into_iter().collect(),
+        options,
+        default_option_display_name: "Bad Wi-Fi (smoothest)".into(),
+        gui: ChoiceControlType::ButtonGroup,
+    })
+}
+
 pub fn resolution_schema() -> PresetSchemaNode {
     PresetSchemaNode::HigherOrderChoice(HigherOrderChoiceSchema {
         name: "Resolution".into(),
@@ -137,7 +279,7 @@ H264 encoding is currently NOT supported on Intel ARC GPUs on Windows."
                 content: None,
             })
             .collect(),
-        default_option_display_name: "H264".into(),
+        default_option_display_name: "HEVC".into(), // Maddox Link default
         gui: ChoiceControlType::ButtonGroup,
     })
 }
