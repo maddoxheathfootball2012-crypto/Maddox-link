@@ -11,9 +11,12 @@ Maddox Link is its own version of [ALVR](https://github.com/alvr-org/ALVR): the 
 
 Both parts must come from the same build.
 
-## Get the builds
-1. Open this repo's **Actions** tab and the latest **Build Maddox Link** run.
-2. When both jobs are green (around 40 minutes), download **MaddoxLink-Windows** and **MaddoxLink-Pico-APK** at the bottom of the run.
+## Download
+Get both files from the latest release on the **[Releases page](../../releases/latest)**:
+- `MaddoxLink-Windows.zip` for the PC
+- `MaddoxLink.apk` for the Pico 4
+
+Every push to `main` builds a new release automatically (about 25 minutes).
 
 ## Set up the PC
 1. Install **SteamVR** from Steam.

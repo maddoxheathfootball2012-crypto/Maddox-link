@@ -70,3 +70,50 @@ jobs:
         with:
           name: MaddoxLink-Pico-APK
           path: build/MaddoxLink.apk
+
+  release:
+    name: Publish release
+    needs: [windows, pico]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: 0.1.${{ github.run_number }}
+    steps:
+      - name: Collect the builds
+        run: |
+          gh run download ${{ github.run_id }} -n MaddoxLink-Windows -D MaddoxLink
+          gh run download ${{ github.run_id }} -n MaddoxLink-Pico-APK -D apk
+          zip -qr MaddoxLink-Windows.zip MaddoxLink
+          cp apk/MaddoxLink.apk MaddoxLink.apk
+
+      - name: Write the release notes
+        run: |
+          cat > notes.md <<'NOTES'
+          Download **both** files below. They must come from the same release.
+
+          **PC (Windows):** `MaddoxLink-Windows.zip`
+          1. Install SteamVR from Steam.
+          2. Extract the zip to a simple folder, e.g. `C:\MaddoxLink`.
+          3. Run `Maddox Link.exe` and let the setup wizard add the firewall rules and register with SteamVR.
+
+          **Pico 4:** `MaddoxLink.apk`
+          1. Settings → General → About, tap Software Version 7 times, then turn on USB debugging.
+          2. Plug into the PC and install with SideQuest or `adb install -r MaddoxLink.apk`.
+          3. Open Maddox Link on the headset, then click Trust on the PC's Devices tab the first time.
+
+          Starts on the **Bad Wi-Fi** profile (Settings → Presets → Wi-Fi). The **Ground** tab is in the sidebar.
+
+          Early test build. Based on [ALVR](https://github.com/alvr-org/ALVR) (MIT licence).
+          NOTES
+
+      - name: Publish
+        run: |
+          gh release create "v$VERSION" MaddoxLink-Windows.zip MaddoxLink.apk \
+            --target "${{ github.sha }}" \
+            --title "Maddox Link $VERSION" \
+            --notes-file notes.md \
+            --latest
