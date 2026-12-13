@@ -29,6 +29,11 @@ const HEAD_DELTA_HISTORY: usize = 360;
 const STATUS_INTERVAL: Duration = Duration::from_millis(100);
 const SPEED_STALE_AFTER: Duration = Duration::from_millis(250);
 const BOTH_HANDS_WINDOW: Duration = Duration::from_millis(100);
+// Stop drag-back: hands catch up with a teleport only while swinging forward through the air
+const CATCHUP_MIN_FORWARD_SPEED: f32 = 0.3; // m/s along the teleport direction
+const CATCHUP_TIME_CONSTANT: f32 = 0.08; // s of forward swing to close most of the gap
+const CATCHUP_SNAP_DISTANCE: f32 = 0.02; // m
+const CATCHUP_TIMEOUT: Duration = Duration::from_millis(600); // never leave hands behind longer
 
 #[derive(Clone, Copy, Default)]
 struct ButtonState {
@@ -113,7 +118,12 @@ fn sane(value: f32, min: f32, max: f32, fallback: f32) -> f32 {
 }
 
 pub struct GroundState {
+    // Applied to the headset and trackers
     offset: Vec3,
+    // Applied to each hand; trails `offset` after a teleport until the hand swings forward
+    hand_offset: [Vec3; 2],
+    catchup_since: [Option<Instant>; 2],
+    last_apply: Option<Instant>,
     last_move: Option<Instant>,
     boundary_moves: u32,
     drag_owner: Option<usize>,
@@ -137,6 +147,9 @@ impl GroundState {
     pub fn new() -> Self {
         Self {
             offset: Vec3::ZERO,
+            hand_offset: [Vec3::ZERO; 2],
+            catchup_since: [None, None],
+            last_apply: None,
             last_move: None,
             boundary_moves: 0,
             drag_owner: None,
@@ -153,6 +166,55 @@ impl GroundState {
 
     pub fn offset(&self) -> Vec3 {
         self.offset
+    }
+
+    pub fn hand_offset(&self, hand: usize) -> Vec3 {
+        self.hand_offset[hand]
+    }
+
+    fn clear_offsets(&mut self) {
+        self.offset = Vec3::ZERO;
+        self.hand_offset = [Vec3::ZERO; 2];
+        self.catchup_since = [None, None];
+        self.drag_prev = [None, None];
+    }
+
+    // Space drag moves the whole world, hands included, so it shifts every offset together
+    fn shift_all(&mut self, delta: Vec3) {
+        self.offset += delta;
+        self.hand_offset[LEFT] += delta;
+        self.hand_offset[RIGHT] += delta;
+    }
+
+    fn catch_up_hand(
+        &mut self,
+        config: &GroundConfig,
+        hand: usize,
+        velocity: Vec3,
+        dt: f32,
+        now: Instant,
+    ) {
+        let pending = self.offset - self.hand_offset[hand];
+        if !config.boundary_keep_hands_planted || pending.length() <= CATCHUP_SNAP_DISTANCE {
+            self.hand_offset[hand] = self.offset;
+            self.catchup_since[hand] = None;
+            return;
+        }
+
+        let since = *self.catchup_since[hand].get_or_insert(now);
+        if now.saturating_duration_since(since) >= CATCHUP_TIMEOUT {
+            self.hand_offset[hand] = self.offset;
+            self.catchup_since[hand] = None;
+            return;
+        }
+
+        // Moving the same way as the teleport = the swing-forward part of a stroke, when the
+        // hand is in the air. Pushing back (hand on the ground) leaves the hand where it is.
+        let direction = pending * (1.0 / pending.length());
+        if velocity.dot(direction) > CATCHUP_MIN_FORWARD_SPEED {
+            let fraction = (dt / CATCHUP_TIME_CONSTANT).clamp(0.0, 1.0);
+            self.hand_offset[hand] += pending * fraction;
+        }
     }
 
     pub fn report_buttons(&mut self, entries: &[ButtonEntry]) {
@@ -214,8 +276,7 @@ impl GroundState {
             Some(counter) if counter == config.reset_counter => (),
             Some(_) => {
                 self.reset_counter = Some(config.reset_counter);
-                self.offset = Vec3::ZERO;
-                self.drag_prev = [None, None];
+                self.clear_offsets();
             }
             None => self.reset_counter = Some(config.reset_counter),
         }
@@ -229,10 +290,14 @@ impl GroundState {
             }
         }
 
+        let dt = self.last_apply.map_or(0.0, |t| {
+            now.saturating_duration_since(t).as_secs_f32().min(0.1)
+        });
+        self.last_apply = Some(now);
+
         if !config.enabled {
-            self.offset = Vec3::ZERO;
+            self.clear_offsets();
             self.drag_owner = None;
-            self.drag_prev = [None, None];
             self.record_head_delta(timestamp, Vec3::ZERO);
             return;
         }
@@ -267,24 +332,34 @@ impl GroundState {
             }
         }
 
-        if !self.offset.is_finite() {
-            self.offset = Vec3::ZERO;
+        for (id, motion) in motions.iter() {
+            if let Some(hand) = hand_index(*id) {
+                self.catch_up_hand(config, hand, motion.linear_velocity, dt, now);
+            }
+        }
+
+        if !self.offset.is_finite()
+            || !self.hand_offset[LEFT].is_finite()
+            || !self.hand_offset[RIGHT].is_finite()
+        {
+            self.clear_offsets();
         }
 
         for (id, motion) in motions.iter_mut() {
             let original = motion.pose.position;
-            let is_hand = hand_index(*id).is_some();
 
             let mut position = original * scale;
             let mut velocity = motion.linear_velocity * scale;
-            if is_hand {
+            if let Some(hand) = hand_index(*id) {
                 position = hand_base(original);
                 if use_arm && head_pos.is_some() {
                     velocity = head_vel + (velocity - head_vel) * arm;
                 }
                 position += velocity * prediction_s;
+                position += self.hand_offset[hand];
+            } else {
+                position += self.offset;
             }
-            position += self.offset;
 
             if position.is_finite() && velocity.is_finite() {
                 motion.pose.position = position;
@@ -311,7 +386,7 @@ impl GroundState {
                 }
                 // Moving the world against the hand keeps the hand pinned in place:
                 // pull back to go forward, pull down to go up.
-                self.offset -= delta * sane(config.space_drag_strength, 0.0, 10.0, 1.0);
+                self.shift_all(-(delta * sane(config.space_drag_strength, 0.0, 10.0, 1.0)));
             }
             self.drag_prev[hand] = Some(reference);
         } else {
@@ -359,7 +434,14 @@ impl GroundState {
             _ => (),
         }
 
-        let head_forward = head_orientation.and_then(|q| flat_direction(q * Vec3::NEG_Z));
+        let head_forward = head_orientation.and_then(|q| {
+            let look = q * Vec3::NEG_Z;
+            if config.boundary_follow_pitch {
+                (look.length_squared() > 1e-8).then(|| look.normalize())
+            } else {
+                flat_direction(look)
+            }
+        });
         let direction = match config.boundary_direction {
             GroundDirection::HeadsetForward => head_forward,
             GroundDirection::PushOff => flat_direction(-velocity).or(head_forward),

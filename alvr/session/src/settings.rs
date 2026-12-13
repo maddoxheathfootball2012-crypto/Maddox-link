@@ -1746,6 +1746,20 @@ pub struct GroundConfig {
     #[schema(flag = "real-time")]
     pub boundary_direction: GroundDirection,
 
+    #[schema(strings(
+        display_name = "Stop drag-back",
+        help = "The headset jumps straight away but your hands only catch up while they swing forward through the air, so games like Gorilla Tag don't pull you back through a hand that's touching the ground."
+    ))]
+    #[schema(flag = "real-time")]
+    pub boundary_keep_hands_planted: bool,
+
+    #[schema(strings(
+        display_name = "Follow head up/down",
+        help = "With Headset forward, also move up or down when you look up or down."
+    ))]
+    #[schema(flag = "real-time")]
+    pub boundary_follow_pitch: bool,
+
     #[schema(flag = "real-time")]
     pub space_drag_enabled: bool,
 
@@ -1782,6 +1796,8 @@ impl Default for GroundConfig {
             boundary_cooldown_ms: 250.0,
             boundary_hand: GroundHand::Either,
             boundary_direction: GroundDirection::HeadsetForward,
+            boundary_keep_hands_planted: true,
+            boundary_follow_pitch: false,
             space_drag_enabled: false,
             space_drag_hand: GroundHand::Right,
             space_drag_button: GroundButton::Grip,
@@ -2371,6 +2387,8 @@ pub fn session_settings_default() -> SettingsDefault {
             boundary_direction: GroundDirectionDefault {
                 variant: GroundDirectionDefaultVariant::HeadsetForward,
             },
+            boundary_keep_hands_planted: true,
+            boundary_follow_pitch: false,
             space_drag_enabled: false,
             space_drag_hand: GroundHandDefault {
                 variant: GroundHandDefaultVariant::Right,

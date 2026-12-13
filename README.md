@@ -59,7 +59,7 @@ If Bad Wi-Fi feels laggy rather than stuttery, try Good Wi-Fi, which uses UDP. T
 | **Predictions** (0–150 ms) | Pushes your controllers ahead along their swing. |
 | **World scale** (0.5–2×) | Above 1× the world looks bigger and you feel smaller. Below 1× you feel bigger. |
 | **Arm length** (0.5–2×) | Moves your hands further from (or closer to) your head. |
-| **Velocity boundary mover** | When a controller goes faster than the **threshold**, your headset jumps **distance** metres, like a quick teleport. **Cooldown** limits how often. Pick the hand (Either / Left / Right / Both at once) and the direction (**Headset forward**, **Push-off** or **Swing direction**). |
+| **Velocity boundary mover** | When a controller goes faster than the **threshold**, your headset jumps **distance** metres the way it's facing, like a quick teleport. **Cooldown** limits how often. **Stop drag-back** (on by default) keeps your hands where they are until they swing forward through the air, so games like Gorilla Tag don't pull you back through a hand touching the ground. **Follow head up/down** also moves you vertically when you look up or down. You can also pick the hand (Either / Left / Right / Both at once) and other directions (**Push-off**, **Swing direction**). |
 | **Space drag** | Hold the chosen button and pull the world like you're grabbing it. |
 | **Reset position** | Puts you back where the boundary mover and space drag started. |
 

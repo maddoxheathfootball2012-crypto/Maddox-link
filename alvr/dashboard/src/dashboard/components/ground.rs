@@ -114,6 +114,11 @@ fn all_values(config: &GroundConfig) -> Vec<PathValuePair> {
             "boundary_direction",
             variant_name(&DIRECTIONS, config.boundary_direction),
         ),
+        boolean(
+            "boundary_keep_hands_planted",
+            config.boundary_keep_hands_planted,
+        ),
+        boolean("boundary_follow_pitch", config.boundary_follow_pitch),
         boolean("space_drag_enabled", config.space_drag_enabled),
         variant(
             "space_drag_hand",
@@ -576,6 +581,45 @@ impl GroundTab {
                                                     config.boundary_direction,
                                                 ))
                                                 .color(MUTED),
+                                            );
+                                        });
+                                        ui.end_row();
+
+                                        ui.label("Stop drag-back");
+                                        ui.horizontal(|ui| {
+                                            if alvr_gui_common::switch(
+                                                ui,
+                                                &mut config.boundary_keep_hands_planted,
+                                            )
+                                            .clicked()
+                                            {
+                                                changes.push(boolean(
+                                                    "boundary_keep_hands_planted",
+                                                    config.boundary_keep_hands_planted,
+                                                ));
+                                            }
+                                            ui.label(
+                                                RichText::new(
+                                                    "Headset jumps right away, hands catch up as they swing forward",
+                                                )
+                                                .color(MUTED),
+                                            );
+                                        });
+                                        ui.end_row();
+
+                                        ui.label("Follow head up/down");
+                                        ui.horizontal(|ui| {
+                                            if alvr_gui_common::switch(ui, &mut config.boundary_follow_pitch)
+                                                .clicked()
+                                            {
+                                                changes.push(boolean(
+                                                    "boundary_follow_pitch",
+                                                    config.boundary_follow_pitch,
+                                                ));
+                                            }
+                                            ui.label(
+                                                RichText::new("Headset forward also moves you up or down")
+                                                    .color(MUTED),
                                             );
                                         });
                                         ui.end_row();
