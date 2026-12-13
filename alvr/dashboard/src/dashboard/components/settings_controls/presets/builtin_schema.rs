@@ -31,8 +31,14 @@ fn bool_modifier(target_path: &str, value: bool) -> PresetModifier {
 
 // Maddox Link: one switch for how the stream copes with the connection.
 // "Bad Wi-Fi" matches Maddox Link's defaults, so it shows as selected on a fresh install.
+pub const WIFI_TERRIBLE: &str = "Terrible Wi-Fi (most stable)";
+pub const WIFI_BAD: &str = "Bad Wi-Fi (smooth)";
+pub const WIFI_GOOD: &str = "Good Wi-Fi (sharpest)";
+pub const WIFI_USB: &str = "USB cable";
+
 pub fn wifi_schema() -> PresetSchemaNode {
     const ADAPTIVE: &str = "session_settings.video.bitrate.mode.Adaptive";
+    const FAST_DROP: &str = "session_settings.video.bitrate.fast_drop";
     const TRANSPORTS: &str = "session_settings.connection.preferred_stream_transports";
 
     struct Profile {
@@ -47,11 +53,37 @@ pub fn wifi_schema() -> PresetSchemaNode {
         max_queued_frames: &'static str,
         skip_glitched_frames: bool,
         wifi_priority: bool,
+        // Wi-Fi dip protection
+        dip_spike: &'static str,
+        dip_keep: &'static str,
+        dip_recovery: &'static str,
+        dip_hold_ms: &'static str,
+        // Keyframes are several times bigger than normal frames, so on very weak Wi-Fi asking
+        // for them back to back causes the next stutter
+        min_keyframe_gap_ms: &'static str,
     }
 
     let profiles = [
         Profile {
-            name: "Bad Wi-Fi (smoothest)",
+            name: WIFI_TERRIBLE,
+            saturation: "0.65",
+            max_mbps: "50",
+            min_mbps: "5",
+            latency_limit_ms: Some("6"),
+            buffering_frames: "4.0",
+            video_audio_transport: "Tcp",
+            realtime_transport: "Udp",
+            max_queued_frames: "6",
+            skip_glitched_frames: true,
+            wifi_priority: true,
+            dip_spike: "1.5",
+            dip_keep: "0.6",
+            dip_recovery: "1.08",
+            dip_hold_ms: "1500",
+            min_keyframe_gap_ms: "300",
+        },
+        Profile {
+            name: WIFI_BAD,
             saturation: "0.8",
             max_mbps: "90",
             min_mbps: "8",
@@ -62,9 +94,14 @@ pub fn wifi_schema() -> PresetSchemaNode {
             max_queued_frames: "6",
             skip_glitched_frames: true,
             wifi_priority: true,
+            dip_spike: "1.8",
+            dip_keep: "0.7",
+            dip_recovery: "1.15",
+            dip_hold_ms: "500",
+            min_keyframe_gap_ms: "100",
         },
         Profile {
-            name: "Good Wi-Fi (sharpest)",
+            name: WIFI_GOOD,
             saturation: "0.95",
             max_mbps: "200",
             min_mbps: "20",
@@ -75,9 +112,14 @@ pub fn wifi_schema() -> PresetSchemaNode {
             max_queued_frames: "12",
             skip_glitched_frames: false,
             wifi_priority: true,
+            dip_spike: "1.8",
+            dip_keep: "0.7",
+            dip_recovery: "1.15",
+            dip_hold_ms: "500",
+            min_keyframe_gap_ms: "100",
         },
         Profile {
-            name: "USB cable",
+            name: WIFI_USB,
             saturation: "0.9",
             max_mbps: "200",
             min_mbps: "30",
@@ -89,6 +131,11 @@ pub fn wifi_schema() -> PresetSchemaNode {
             max_queued_frames: "6",
             skip_glitched_frames: false,
             wifi_priority: false,
+            dip_spike: "1.8",
+            dip_keep: "0.7",
+            dip_recovery: "1.15",
+            dip_hold_ms: "500",
+            min_keyframe_gap_ms: "100",
         },
     ];
 
@@ -112,7 +159,17 @@ pub fn wifi_schema() -> PresetSchemaNode {
                     &format!("{ADAPTIVE}.max_network_latency_ms.enabled"),
                     p.latency_limit_ms.is_some(),
                 ),
-                bool_modifier("session_settings.video.bitrate.fast_drop.enabled", true),
+                bool_modifier(&format!("{FAST_DROP}.enabled"), true),
+                num_modifier(
+                    &format!("{FAST_DROP}.content.spike_multiplier"),
+                    p.dip_spike,
+                ),
+                num_modifier(&format!("{FAST_DROP}.content.drop_multiplier"), p.dip_keep),
+                num_modifier(
+                    &format!("{FAST_DROP}.content.recovery_per_second"),
+                    p.dip_recovery,
+                ),
+                num_modifier(&format!("{FAST_DROP}.content.hold_ms"), p.dip_hold_ms),
                 num_modifier(
                     "session_settings.video.max_buffering_frames",
                     p.buffering_frames,
@@ -124,6 +181,10 @@ pub fn wifi_schema() -> PresetSchemaNode {
                 bool_modifier(
                     "session_settings.connection.avoid_video_glitching",
                     p.skip_glitched_frames,
+                ),
+                num_modifier(
+                    "session_settings.connection.minimum_idr_interval_ms",
+                    p.min_keyframe_gap_ms,
                 ),
                 bool_modifier("session_settings.connection.dscp.set", p.wifi_priority),
             ];
@@ -158,7 +219,9 @@ pub fn wifi_schema() -> PresetSchemaNode {
         name: "Wi-Fi".into(),
         strings: [(
             "help".into(),
-            "Bad Wi-Fi keeps the stream smooth by lowering sharpness when the connection struggles. \
+            "Terrible Wi-Fi keeps the picture moving on the weakest connections: lower sharpness, \
+a bigger safety buffer, and it waits longer before getting sharp again so it stops see-sawing. \
+Bad Wi-Fi is the balanced default. \
 USB cable needs the headset plugged in with USB debugging on, and Wired Connection turned on in the Devices tab."
                 .into(),
         )]
@@ -166,7 +229,7 @@ USB cable needs the headset plugged in with USB debugging on, and Wired Connecti
         .collect(),
         flags: ["steamvr-restart".into()].into_iter().collect(),
         options,
-        default_option_display_name: "Bad Wi-Fi (smoothest)".into(),
+        default_option_display_name: WIFI_BAD.into(),
         gui: ChoiceControlType::ButtonGroup,
     })
 }

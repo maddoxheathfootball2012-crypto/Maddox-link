@@ -16,7 +16,11 @@ const UPDATE_INTERVAL: Duration = Duration::from_secs(1);
 const DIP_WINDOW_FRAMES: usize = 4;
 const DIP_MIN_EXTRA_LATENCY: Duration = Duration::from_millis(4);
 const DIP_DROP_COOLDOWN: Duration = Duration::from_millis(200);
-const DIP_HOLD_AFTER_DROP: Duration = Duration::from_millis(500);
+// A cut that lands after the hold but within this long of the previous one means the Wi-Fi is
+// see-sawing, so the next hold is doubled. A quiet spell this long starts over.
+const DIP_REPEAT_WINDOW: Duration = Duration::from_secs(10);
+const DIP_MAX_STRIKES: u32 = 3; // hold up to 8x
+const DIP_MAX_HOLD: Duration = Duration::from_secs(10);
 const DIP_RECOVERY_INTERVAL: Duration = Duration::from_millis(250);
 const DIP_MIN_MULTIPLIER: f32 = 0.2;
 const DIP_WARMUP_FRAMES: usize = 60; // the stream's first (big) frames aren't a Wi-Fi dip
@@ -33,6 +37,7 @@ pub struct DipGuard {
     last_drop: Option<Instant>,
     last_recovery: Instant,
     frames_seen: usize,
+    strikes: u32,
 }
 
 impl DipGuard {
@@ -43,7 +48,21 @@ impl DipGuard {
             last_drop: None,
             last_recovery: now,
             frames_seen: 0,
+            strikes: 0,
         }
+    }
+
+    // How long the bitrate stays down after the latest cut
+    pub fn hold(&self, config: &BitrateFastDropConfig) -> Duration {
+        let base = Duration::from_millis(config.hold_ms.clamp(50, 5000));
+        Duration::min(
+            base * (1 << self.strikes.min(DIP_MAX_STRIKES)),
+            DIP_MAX_HOLD,
+        )
+    }
+
+    pub fn strikes(&self) -> u32 {
+        self.strikes
     }
 
     pub fn multiplier(&self) -> f32 {
@@ -57,6 +76,7 @@ impl DipGuard {
     pub fn reset(&mut self) {
         self.multiplier = 1.0;
         self.last_drop = None;
+        self.strikes = 0;
     }
 
     // Returns true when the bitrate was just cut
@@ -87,6 +107,15 @@ impl DipGuard {
             .is_none_or(|t| now.saturating_duration_since(t) >= DIP_DROP_COOLDOWN);
 
         if self.recent_latency.get_average() > threshold && cooled_down {
+            if let Some(previous) = self.last_drop {
+                let since = now.saturating_duration_since(previous);
+                if since >= DIP_REPEAT_WINDOW {
+                    self.strikes = 0;
+                } else if since >= self.hold(config) {
+                    // It dipped again while climbing back: wait longer next time
+                    self.strikes = (self.strikes + 1).min(DIP_MAX_STRIKES);
+                }
+            }
             self.multiplier = (self.multiplier
                 * finite_or(config.drop_multiplier, 0.7).clamp(0.1, 0.99))
             .max(DIP_MIN_MULTIPLIER);
@@ -104,7 +133,7 @@ impl DipGuard {
         self.last_recovery = now;
         if self
             .last_drop
-            .is_some_and(|t| now.saturating_duration_since(t) < DIP_HOLD_AFTER_DROP)
+            .is_some_and(|t| now.saturating_duration_since(t) < self.hold(config))
         {
             return;
         }

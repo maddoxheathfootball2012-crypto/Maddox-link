@@ -3,11 +3,14 @@
 // Every control writes straight into `session_settings.ground`, which the streamer reads for
 // every tracking packet, so changes apply instantly while you play.
 
+use super::presets::{PresetControl, builtin_schema};
 use crate::dashboard::ServerRequest;
 use alvr_events::GroundStatus;
 use alvr_gui_common::theme;
 use alvr_packets::{PathSegment, PathValuePair, parse_path, path_to_string};
-use alvr_session::{GroundButton, GroundConfig, GroundDirection, GroundHand, Settings};
+use alvr_session::{
+    GroundButton, GroundConfig, GroundDirection, GroundHand, SessionSettings, Settings,
+};
 use eframe::egui::{
     Align2, Color32, CornerRadius, FontId, Frame, Grid, Label, Rect, RichText, ScrollArea, Sense,
     Shape, Slider, Stroke, Ui, pos2, vec2,
@@ -224,6 +227,30 @@ fn arm_length_hint(v: f32) -> String {
     }
 }
 
+fn distance_hint(distance: f32) -> &'static str {
+    if distance > 1.5 {
+        "Big jumps: games that limit how far your hands can reach (like Gorilla Tag) may still pull you back a little."
+    } else {
+        ""
+    }
+}
+
+fn wifi_hint(profile: &str) -> &'static str {
+    match profile {
+        builtin_schema::WIFI_TERRIBLE => {
+            "For the worst Wi-Fi: blurrier, but it keeps moving. Waits longer before getting sharp again so it stops flicking between sharp and stuttery."
+        }
+        builtin_schema::WIFI_BAD => {
+            "Balanced: lowers sharpness instead of stuttering when the Wi-Fi dips."
+        }
+        builtin_schema::WIFI_GOOD => "Router close and fast: sharpest picture, least delay.",
+        builtin_schema::WIFI_USB => {
+            "Headset plugged into the PC. Also turn on Wired Connection in the Devices tab."
+        }
+        _ => "Custom: you've changed some of these settings by hand in the Settings tab.",
+    }
+}
+
 fn direction_hint(direction: GroundDirection) -> &'static str {
     match direction {
         GroundDirection::HeadsetForward => "Moves you the way your headset is facing.",
@@ -322,6 +349,8 @@ pub struct GroundTab {
     status: GroundStatus,
     status_time: Option<Instant>,
     trail: VecDeque<[f32; 2]>,
+    wifi_preset: PresetControl,
+    wifi_profile: String,
 }
 
 impl GroundTab {
@@ -334,6 +363,15 @@ impl GroundTab {
             status: GroundStatus::default(),
             status_time: None,
             trail: VecDeque::new(),
+            wifi_preset: PresetControl::new(builtin_schema::wifi_schema()),
+            wifi_profile: String::new(),
+        }
+    }
+
+    pub fn update_session_settings(&mut self, session_settings: &SessionSettings) {
+        if let Ok(settings_json) = json::to_value(session_settings) {
+            self.wifi_preset.update_session_settings(&settings_json);
+            self.wifi_profile = self.wifi_preset.selected_option().unwrap_or_default();
         }
     }
 
@@ -534,15 +572,21 @@ impl GroundTab {
                                         ui.end_row();
 
                                         ui.label("Distance per move");
-                                        slider_cell(
-                                            ui,
-                                            &mut config.boundary_distance,
-                                            0.05..=2.0,
-                                            0.01,
-                                            " m",
-                                            "boundary_distance",
-                                            &mut changes,
-                                        );
+                                        ui.vertical(|ui| {
+                                            slider_cell(
+                                                ui,
+                                                &mut config.boundary_distance,
+                                                0.05..=5.0,
+                                                0.01,
+                                                " m",
+                                                "boundary_distance",
+                                                &mut changes,
+                                            );
+                                            let hint = distance_hint(config.boundary_distance);
+                                            if !hint.is_empty() {
+                                                ui.label(RichText::new(hint).color(AMBER).size(12.0));
+                                            }
+                                        });
                                         ui.end_row();
 
                                         ui.label("Cooldown");
@@ -708,6 +752,34 @@ impl GroundTab {
                             });
                         });
                 });
+
+                ui.add_space(10.0);
+
+                // ---- connection ----
+                Frame::group(ui.style())
+                    .fill(theme::DARKER_BG)
+                    .inner_margin(theme::FRAME_PADDING)
+                    .show(ui, |ui| {
+                        ui.label(RichText::new("Connection").size(17.0).strong());
+                        ui.label(
+                            RichText::new(
+                                "Pick how bad your Wi-Fi is. Sharpness changes straight away; the rest switches over when SteamVR restarts (Restart SteamVR, bottom left).",
+                            )
+                            .color(MUTED),
+                        );
+                        ui.add_space(6.0);
+                        Grid::new("ground_wifi_grid")
+                            .num_columns(2)
+                            .spacing([24.0, 10.0])
+                            .show(ui, |ui| {
+                                let wifi_changes = self.wifi_preset.ui(ui);
+                                if !wifi_changes.is_empty() {
+                                    requests.push(ServerRequest::SetSessionValues(wifi_changes));
+                                }
+                                ui.end_row();
+                            });
+                        ui.label(RichText::new(wifi_hint(&self.wifi_profile)).color(MUTED));
+                    });
 
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {

@@ -32,6 +32,12 @@ impl PresetControl {
         }
     }
 
+    pub fn selected_option(&self) -> Option<String> {
+        match self {
+            Self::HigherOrderChoice(control) => control.selected_option(),
+        }
+    }
+
     pub fn ui(&mut self, ui: &mut Ui) -> Vec<PathValuePair> {
         match self {
             Self::HigherOrderChoice(control) => control.ui(ui),

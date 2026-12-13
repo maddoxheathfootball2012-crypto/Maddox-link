@@ -429,6 +429,14 @@ pub struct BitrateFastDropConfig {
     #[schema(flag = "real-time")]
     #[schema(gui(slider(min = 1.02, max = 2.0, step = 0.01)), suffix = "x/s")]
     pub recovery_per_second: f32,
+
+    #[schema(strings(
+        display_name = "Wait before climbing back",
+        help = "After a cut, keep the lower bitrate this long before climbing back. If the Wi-Fi dips again soon after, the wait doubles (up to 8 times) so the stream stops see-sawing between sharp and stuttery."
+    ))]
+    #[schema(flag = "real-time")]
+    #[schema(gui(slider(min = 100, max = 3000, step = 50)), suffix = "ms")]
+    pub hold_ms: u64,
 }
 
 #[derive(SettingsSchema, Serialize, Deserialize, Clone, PartialEq)]
@@ -1733,7 +1741,7 @@ pub struct GroundConfig {
     pub boundary_threshold: f32,
 
     #[schema(flag = "real-time")]
-    #[schema(gui(slider(min = 0.05, max = 2.0, step = 0.01)), suffix = "m")]
+    #[schema(gui(slider(min = 0.05, max = 5.0, step = 0.01)), suffix = "m")]
     pub boundary_distance: f32,
 
     #[schema(flag = "real-time")]
@@ -1959,6 +1967,7 @@ pub fn session_settings_default() -> SettingsDefault {
                         spike_multiplier: 1.8,
                         drop_multiplier: 0.7,
                         recovery_per_second: 1.15,
+                        hold_ms: 500,
                     },
                 },
                 adapt_to_framerate: SwitchDefault {

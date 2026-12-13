@@ -132,6 +132,14 @@ impl Control {
         self.preset_json[&self.name]["variant"] = json::Value::String(selected_option);
     }
 
+    // Maddox Link: the option that matches the current session, if any
+    pub fn selected_option(&self) -> Option<String> {
+        self.preset_json[&self.name]["variant"]
+            .as_str()
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+    }
+
     pub fn ui(&mut self, ui: &mut Ui) -> Vec<PathValuePair> {
         if let Some(desc) = self.control.ui(ui, &mut self.preset_json, false) {
             // todo: handle children requests

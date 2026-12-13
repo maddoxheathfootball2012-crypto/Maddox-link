@@ -105,7 +105,7 @@ jobs:
           2. Plug into the PC and install with SideQuest or `adb install -r MaddoxLink.apk`.
           3. Open Maddox Link on the headset, then click Trust on the PC's Devices tab the first time.
 
-          Starts on the **Bad Wi-Fi** profile (Settings → Presets → Wi-Fi). The **Ground** tab is in the sidebar.
+          Starts on the **Bad Wi-Fi** profile. If it still stutters, pick **Terrible Wi-Fi** in the **Ground** tab's Connection card, then click Restart SteamVR.
 
           Early test build. Based on [ALVR](https://github.com/alvr-org/ALVR) (MIT licence).
           NOTES
