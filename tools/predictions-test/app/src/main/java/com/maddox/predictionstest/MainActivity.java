@@ -66,8 +66,8 @@ public class MainActivity extends Activity {
 
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(24);
-        column.setPadding(pad, pad, pad, pad);
+        int padding = dp(24);
+        column.setPadding(padding, padding, padding, padding);
         column.setBackgroundColor(Color.rgb(0x10, 0x14, 0x18));
 
         column.addView(text("Maddox Predictions (test)", 26, ACCENT, true));
