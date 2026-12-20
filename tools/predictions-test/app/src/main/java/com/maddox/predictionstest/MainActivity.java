@@ -33,6 +33,7 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private TextView predictionLabel;
     private TextView status;
+    private PredictionPad pad;
 
     private long startedAt;
     private boolean focused;
@@ -71,9 +72,10 @@ public class MainActivity extends Activity {
 
         column.addView(text("Maddox Predictions (test)", 26, ACCENT, true));
         column.addView(text(
-                "How to test: start Gorilla Tag, open this app on top of it, push the panel "
-                        + "above your head and play. Move the slider and check whether your hands "
-                        + "change in the game.",
+                "How to test: first check predictions work in the box below. Then start "
+                        + "Gorilla Tag, open this app on top of it, push the panel above your head "
+                        + "and play with the slider at 150 ms. Check whether your hands in the "
+                        + "game lead ahead like the teal dot does.",
                 16, Color.WHITE, false));
 
         predictionLabel = text("", 20, Color.WHITE, true);
@@ -99,6 +101,13 @@ public class MainActivity extends Activity {
             }
         });
         column.addView(slider);
+
+        TextView padHeading = text("Predictions inside this app", 20, ACCENT, true);
+        padHeading.setPadding(0, dp(20), 0, dp(6));
+        column.addView(padHeading);
+        pad = new PredictionPad(this);
+        column.addView(pad, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(240)));
         showPrediction(slider.getProgress());
 
         TextView heading = text("What this app can actually reach (live)", 20, ACCENT, true);
@@ -111,11 +120,10 @@ public class MainActivity extends Activity {
 
         TextView note = text(
                 "Reading it: if \"controller events\" stays at 0 while you play, the game's "
-                        + "controllers never reach this app, so the slider has nothing to work "
-                        + "with. Android and Meta give apps no way to read or change another "
-                        + "game's hand positions. If your hands feel different anyway, tell "
-                        + "Claude exactly what changed: that would be the panel being open, "
-                        + "not the slider.",
+                        + "controllers never reach this app, so the predictions in the box can't "
+                        + "reach the game either. If your hands in Gorilla Tag lead ahead like "
+                        + "the teal dot, or feel different in any way, tell Claude exactly what "
+                        + "changed.",
                 14, MUTED, false);
         note.setPadding(0, dp(20), 0, 0);
         column.addView(note);
@@ -181,6 +189,9 @@ public class MainActivity extends Activity {
 
     private void showPrediction(int ms) {
         predictionLabel.setText("Prediction: " + ms + " ms");
+        if (pad != null) {
+            pad.setPredictionMs(ms);
+        }
     }
 
     private void updateStatus() {
