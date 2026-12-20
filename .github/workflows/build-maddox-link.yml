@@ -3,6 +3,9 @@ name: Build Maddox Link
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "tools/predictions-test/**"
+      - ".github/workflows/predictions-test.yml"
   workflow_dispatch:
 
 env:

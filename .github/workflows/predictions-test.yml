@@ -1,0 +1,53 @@
+name: Build Maddox Predictions test
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/predictions-test/**"
+      - ".github/workflows/predictions-test.yml"
+  workflow_dispatch:
+
+jobs:
+  apk:
+    name: Predictions test APK
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Build the APK
+        working-directory: tools/predictions-test
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Publish a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp tools/predictions-test/app/build/outputs/apk/debug/app-debug.apk MaddoxPredictionsTest.apk
+          cat > notes.md <<'NOTES'
+          A test app for the "keep an app open above your head while you play" idea. It is **not** part of Maddox Link.
+
+          **Install:** same as any APK on a Quest 2: SideQuest with Developer Mode, or download it in the headset and install it with a file manager app from the Meta Horizon Store. It shows up in your App Library under Unknown Sources.
+
+          **Test:** start Gorilla Tag, open Maddox Predictions (test) on top of it, push the panel above your head and play. Move the prediction slider and see whether your hands change in the game.
+
+          **The live readout** shows what the app can reach while the game runs: whether it keeps running, who has the controllers, how many controller events reach it, and which input devices Android shows it.
+
+          To update it, uninstall the old one first (each build is signed with a new test key).
+          NOTES
+          sed -i 's/^          //' notes.md
+          gh release create "predictions-test-${{ github.run_number }}" MaddoxPredictionsTest.apk \
+            --title "Maddox Predictions (test) ${{ github.run_number }}" \
+            --notes-file notes.md \
+            --latest=false
