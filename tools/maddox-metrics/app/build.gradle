@@ -10,8 +10,8 @@ android {
         applicationId 'com.maddox.metrics'
         minSdk 29
         targetSdk 32
-        versionCode 3
-        versionName '1.2'
+        versionCode 4
+        versionName '1.3'
     }
 
     // A fixed key, so new versions install over old ones and keep the log permission.
