@@ -86,7 +86,7 @@ final class GraphView extends View {
         label.setColor(FPS_COLOR);
         canvas.drawText("FPS (0–" + Math.round(fpsMax) + ")", left, 17 * density, label);
         label.setColor(PRED_COLOR);
-        String predText = "PRED ms (0–" + Math.round(predMax) + ")";
+        String predText = "PRED (0–" + Math.round(predMax) + ")";
         canvas.drawText(predText, right - label.measureText(predText), 17 * density, label);
 
         if (count < 2) {

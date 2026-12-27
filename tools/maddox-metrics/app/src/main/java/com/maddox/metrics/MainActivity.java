@@ -102,7 +102,7 @@ public class MainActivity extends Activity implements LogReader.Listener {
         column.addView(setupCard);
 
         fpsTile = new Tile("FPS");
-        predTile = new Tile("PRED (prediction)");
+        predTile = new Tile("PRED");
         gpuTile = new Tile("GPU use");
         cpuTile = new Tile("CPU use");
         levelsTile = new Tile("CPU / GPU level");
@@ -218,7 +218,7 @@ public class MainActivity extends Activity implements LogReader.Listener {
         int fpsColor = Float.isNaN(share) ? Color.WHITE : share >= 0.95f ? GOOD : share >= 0.8f ? WARN : BAD;
         fpsTile.set(fmt(fps, 0), Float.isNaN(refresh) ? "" : "of " + fmt(refresh, 0) + " Hz", fpsColor);
 
-        predTile.set(fmt(s.predictionMs(), 0) + " ms", "how far ahead poses are predicted", Color.WHITE);
+        predTile.set(fmt(s.predictionMs(), 0), "preds, same number as OVR Metrics", Color.WHITE);
 
         float gpu = s.gpuUse();
         gpuTile.set(percent(gpu), "", useColor(gpu));
