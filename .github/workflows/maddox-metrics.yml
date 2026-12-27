@@ -1,0 +1,53 @@
+name: Build Maddox Metrics
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/maddox-metrics/**"
+      - ".github/workflows/maddox-metrics.yml"
+  workflow_dispatch:
+
+jobs:
+  apk:
+    name: Maddox Metrics APK
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Build the APK
+        working-directory: tools/maddox-metrics
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Publish a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp tools/maddox-metrics/app/build/outputs/apk/debug/app-debug.apk MaddoxMetrics.apk
+          cat > notes.md <<'NOTES'
+          **Maddox Metrics**: live Quest performance stats (FPS, PRED, CPU/GPU use and levels, temperature, frame times, stale frames, memory, battery) with a 2-minute FPS + PRED graph and CSV recording. Keep the panel open next to your game.
+
+          **Install:** SideQuest with Developer Mode, or download it in the headset and install it with a file manager app. It shows up under Unknown Sources.
+
+          **One-time setup:** plug the Quest into your PC, open SideQuest, click the ADB command button (wrench) → Custom command, and run:
+
+          `adb shell pm grant com.maddox.metrics android.permission.READ_LOGS`
+
+          Then reopen the app. It stays allowed after restarts, and updates install over the top without redoing this.
+          NOTES
+          sed -i 's/^          //' notes.md
+          gh release create "metrics-${{ github.run_number }}" MaddoxMetrics.apk \
+            --title "Maddox Metrics ${{ github.run_number }}" \
+            --notes-file notes.md \
+            --latest=false

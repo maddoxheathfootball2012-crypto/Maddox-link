@@ -1,0 +1,38 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.maddox.metrics'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.maddox.metrics'
+        minSdk 29
+        targetSdk 32
+        versionCode 1
+        versionName '1.0'
+    }
+
+    // A fixed key, so new versions install over old ones and keep the log permission.
+    // It only signs this sideloaded tool; it isn't a store key.
+    signingConfigs {
+        maddox {
+            storeFile file('../keystore/maddox-tools.jks')
+            storePassword 'maddoxtools'
+            keyAlias 'maddox'
+            keyPassword 'maddoxtools'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.maddox
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
