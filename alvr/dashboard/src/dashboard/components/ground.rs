@@ -790,7 +790,7 @@ impl GroundTab {
                 ui.add_space(6.0);
                 ui.label(
                     RichText::new(
-                        "Your Pico's own boundary still protects you. SteamVR's chaperone won't line up after you've been moved, so use Reset position to snap back.",
+                        "Your headset's own boundary still protects you. SteamVR's chaperone won't line up after you've been moved, so use Reset position to snap back.",
                     )
                     .color(MUTED)
                     .size(12.0),

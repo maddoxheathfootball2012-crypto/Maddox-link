@@ -5,7 +5,7 @@ use eframe::egui::{Frame, RichText, ScrollArea, Ui};
 pub fn about_tab_ui(ui: &mut Ui) {
     ui.label(RichText::new("Maddox Link").size(30.0));
     ui.label(format!(
-        "PC VR streaming for Pico 4 with the Ground tab. Built on ALVR v{} (MIT licence).",
+        "PC VR streaming for Pico 4 and Quest 2 with the Ground tab. Built on ALVR v{} (MIT licence).",
         *ALVR_VERSION
     ));
     ui.add_space(10.0);

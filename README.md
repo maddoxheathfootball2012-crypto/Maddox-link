@@ -1,20 +1,20 @@
 # Maddox Link
 
-PC VR streaming for the **Pico 4**, with a **Ground** tab: predictions, world scale, arm length, a velocity boundary mover and space drag.
+PC VR streaming for the **Pico 4** and **Quest 2**, with a **Ground** tab: predictions, world scale, arm length, a velocity boundary mover and space drag.
 
 Maddox Link is its own version of [ALVR](https://github.com/alvr-org/ALVR): the same streaming engine, renamed, with Ground built into the streamer. There are two parts:
 
 | Part | What it is |
 |---|---|
 | **Maddox Link (PC)** | `Maddox Link.exe` plus the SteamVR driver. It streams SteamVR to the headset and has the Ground tab. |
-| **Maddox Link (Pico 4)** | `MaddoxLink.apk`. It shows up as *Maddox Link* in the headset's app library. |
+| **Maddox Link (Pico 4 / Quest 2)** | `MaddoxLink.apk`, the same file for both headsets. It shows up as *Maddox Link* in the headset's app library. |
 
 Both parts must come from the same build.
 
 ## Download
 Get both files from the latest release on the **[Releases page](../../releases/latest)**:
 - `MaddoxLink-Windows.zip` for the PC
-- `MaddoxLink.apk` for the Pico 4
+- `MaddoxLink.apk` for the Pico 4 or Quest 2
 
 Every push to `main` builds a new release automatically (about 25 minutes).
 
@@ -28,6 +28,12 @@ Every push to `main` builds a new release automatically (about 25 minutes).
 2. Plug the headset into the PC and accept the USB debugging prompt inside the headset.
 3. Install the app: `adb install -r MaddoxLink.apk` (or drag the APK into SideQuest).
 4. Open **Maddox Link** on the headset. The first time, click **Trust** next to the headset on the **Devices** tab on the PC.
+
+## Set up the Quest 2
+1. Turn on **Developer Mode**: in the Meta Horizon phone app, go to **Menu → Devices → your headset → Headset settings → Developer mode**. (It needs a free Meta developer account.)
+2. Plug the Quest into the PC and accept the **Allow USB debugging** prompt inside the headset.
+3. Install the app: drag `MaddoxLink.apk` into SideQuest, or run `adb install -r MaddoxLink.apk`.
+4. On the headset, open your **App Library**, choose **Unknown Sources** from the filter at the top, and open **Maddox Link**. The first time, click **Trust** next to the headset on the **Devices** tab on the PC.
 
 Use 5 GHz Wi-Fi or Wi-Fi 6, with the PC on a cable to the router if you can.
 
@@ -67,7 +73,7 @@ If Bad Wi-Fi still stutters, try Terrible Wi-Fi. If it feels laggy rather than s
 
 Everything applies instantly while you play, and the live panel shows each hand's speed against the threshold and a top-down map of how far you've been moved.
 
-Your Pico's own boundary still protects you. SteamVR's chaperone won't line up with your room after you've been moved, so use **Reset position** to snap back. Ground changes how you move in every game, so games with anti-cheat may see it as cheating: private lobbies are the safe place to use it.
+Your headset's own boundary still protects you. SteamVR's chaperone won't line up with your room after you've been moved, so use **Reset position** to snap back. Ground changes how you move in every game, so games with anti-cheat may see it as cheating: private lobbies are the safe place to use it.
 
 ## What changed from ALVR
 - `alvr/server_core/src/tracking/ground.rs`: the Ground logic. It runs on every tracking packet, after recentering and before poses go to SteamVR.
@@ -76,6 +82,6 @@ Your Pico's own boundary still protects you. SteamVR's chaperone won't line up w
 - `alvr/server_core/src/bitrate.rs`: Wi-Fi dip protection (`DipGuard`).
 - `alvr/dashboard/.../presets/builtin_schema.rs`: the Wi-Fi preset.
 - Name, icons and app ID (`com.maddox.link`), so it installs next to ALVR instead of replacing it.
-- `.github/workflows/build-maddox-link.yml`: builds the PC zip and the Pico APK.
+- `.github/workflows/build-maddox-link.yml`: builds the PC zip and the headset APK.
 
 ALVR's own readme is in [README-ALVR.md](README-ALVR.md). Maddox Link keeps ALVR's MIT licence ([LICENSE](LICENSE)).

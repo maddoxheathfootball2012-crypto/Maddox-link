@@ -151,7 +151,8 @@ name = "wave.feature.eyetracking"
 required = false
 [[package.metadata.android.uses_feature]]
 name = "wave.feature.handtracking"
-required = true
+# Maddox Link: optional, so headsets without Vive features (Quest, Pico) never see it as required
+required = false
 [[package.metadata.android.uses_feature]]
 name = "wave.feature.lipexpression"
 required = false
@@ -204,12 +205,13 @@ name = "com.yvr.intent.category.VR"
 value = "vr_only"
 
 # Android XR
+# Maddox Link: optional, so Quest and Pico headsets (which aren't Android XR) never see them as required
 [[package.metadata.android.uses_feature]]
 name = "android.software.xr.api.spatial"
-required = true
+required = false
 [[package.metadata.android.uses_feature]]
 name = "android.software.xr.api.openxr"
-required = true
+required = false
 [[package.metadata.android.uses_feature]]
 name = "android.software.xr.input.controller"
 required = false

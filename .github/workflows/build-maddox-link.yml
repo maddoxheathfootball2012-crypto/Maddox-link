@@ -104,10 +104,17 @@ jobs:
           2. Extract the zip to a simple folder, e.g. `C:\MaddoxLink`.
           3. Run `Maddox Link.exe` and let the setup wizard add the firewall rules and register with SteamVR.
 
-          **Pico 4:** `MaddoxLink.apk`
+          **Headset:** `MaddoxLink.apk` (the same file works on the Pico 4 and Quest 2)
+
+          *Pico 4*
           1. Settings → General → About, tap Software Version 7 times, then turn on USB debugging.
           2. Plug into the PC and install with SideQuest or `adb install -r MaddoxLink.apk`.
           3. Open Maddox Link on the headset, then click Trust on the PC's Devices tab the first time.
+
+          *Quest 2*
+          1. Turn on Developer Mode in the Meta Horizon phone app (Menu → Devices → your headset → Headset settings → Developer mode).
+          2. Plug into the PC, accept "Allow USB debugging" in the headset, and install with SideQuest or `adb install -r MaddoxLink.apk`.
+          3. Open Maddox Link from App Library → Unknown Sources, then click Trust on the PC's Devices tab the first time.
 
           Starts on the **Bad Wi-Fi** profile. If it still stutters, pick **Terrible Wi-Fi** in the **Ground** tab's Connection card, then click Restart SteamVR.
 
